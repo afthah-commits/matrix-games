@@ -1,0 +1,17 @@
+{
+  "name": "Matrix Games — Kerala Nostalgia & Party Hub",
+  "short_name": "Matrix Games",
+  "description": "51 Malayalam & retro party games for friends and family — play live with AI or friends!",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F0",
+  "theme_color": "#2E6F40",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

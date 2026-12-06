@@ -1,0 +1,355 @@
+import { get, onValue, push, ref, remove, set, update } from 'firebase/database';
+import type { AvatarId } from '../types/room';
+import { getFirebaseDatabase } from './firebaseConfig';
+
+const VISITOR_LOGGED_KEY = 'matrix_visitor_logged_v1';
+const LOCAL_VISITORS_KEY = 'matrix_local_visitors_v1';
+const LOCAL_BUGS_KEY = 'matrix_local_bug_reports_v1';
+const LOCAL_ANNOUNCEMENT_KEY = 'matrix_local_announcement_v1';
+const LOCAL_COINS_KEY = 'matrix_coins_v1';
+const LOCAL_LEADERBOARD_KEY = 'matrix_local_leaderboard_v1';
+const FAVORITES_KEY = 'matrix_favorites_v1';
+const RECENT_GAMES_KEY = 'matrix_recent_games_v1';
+
+export interface VisitorRecord {
+  id: string;
+  name: string;
+  avatar: AvatarId;
+  timestamp: number;
+  device: string;
+}
+
+export interface BugReportRecord {
+  id: string;
+  gameId: string;
+  gameTitle: string;
+  category: string;
+  note: string;
+  reporterName: string;
+  status: 'open' | 'fixed';
+  createdAt: number;
+}
+
+export interface AnnouncementRecord {
+  text: string;
+  updatedAt: number;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  avatar: AvatarId;
+  coins: number;
+  wins: number;
+  updatedAt: number;
+}
+
+function readLocalJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocalJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore quota issues
+  }
+}
+
+function detectDeviceSummary(): string {
+  if (typeof navigator === 'undefined') return 'Unknown';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'Android Mobile';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Device';
+  if (/Mobile/i.test(ua)) return 'Mobile Browser';
+  return 'Desktop Browser';
+}
+
+export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise<void> {
+  try {
+    if (localStorage.getItem(VISITOR_LOGGED_KEY)) return;
+    localStorage.setItem(VISITOR_LOGGED_KEY, '1');
+  } catch {
+    // Ignore storage issues
+  }
+
+  const entry: Omit<VisitorRecord, 'id'> = {
+    name: name.trim() || 'Player',
+    avatar,
+    timestamp: Date.now(),
+    device: detectDeviceSummary(),
+  };
+
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const node = push(ref(db, 'visitors'));
+      await set(node, entry);
+      return;
+    } catch {
+      // Fallback locally
+    }
+  }
+
+  const existing = readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
+  writeLocalJson(LOCAL_VISITORS_KEY, [
+    { id: `v_${Date.now()}`, ...entry },
+    ...existing.slice(0, 99),
+  ]);
+}
+
+export async function listVisitors(): Promise<VisitorRecord[]> {
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const snap = await get(ref(db, 'visitors'));
+      if (!snap.exists()) return [];
+      const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
+      return Object.entries(val)
+        .map(([id, item]) => ({ id, ...item }))
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    } catch {
+      return [];
+    }
+  }
+  return readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
+}
+
+export async function submitBugReport(payload: {
+  gameId: string;
+  gameTitle: string;
+  category: string;
+  note: string;
+  reporterName: string;
+}): Promise<BugReportRecord> {
+  const base: Omit<BugReportRecord, 'id'> = {
+    gameId: payload.gameId,
+    gameTitle: payload.gameTitle,
+    category: payload.category,
+    note: payload.note.trim(),
+    reporterName: payload.reporterName.trim() || 'Anonymous',
+    status: 'open',
+    createdAt: Date.now(),
+  };
+
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const node = push(ref(db, 'bugReports'));
+      await set(node, base);
+      return { id: node.key || `bug_${Date.now()}`, ...base };
+    } catch {
+      // Fallback locally
+    }
+  }
+
+  const created: BugReportRecord = { id: `bug_${Date.now()}`, ...base };
+  const existing = readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
+  writeLocalJson(LOCAL_BUGS_KEY, [created, ...existing.slice(0, 99)]);
+  return created;
+}
+
+export async function listBugReports(): Promise<BugReportRecord[]> {
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const snap = await get(ref(db, 'bugReports'));
+      if (!snap.exists()) return [];
+      const val = snap.val() as Record<string, Omit<BugReportRecord, 'id'>>;
+      return Object.entries(val)
+        .map(([id, item]) => ({ id, ...item }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    } catch {
+      return [];
+    }
+  }
+  return readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
+}
+
+export async function markBugReportFixed(id: string): Promise<void> {
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      await update(ref(db, `bugReports/${id}`), { status: 'fixed' });
+      return;
+    } catch {
+      // Fallback locally
+    }
+  }
+  const existing = readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
+  writeLocalJson(
+    LOCAL_BUGS_KEY,
+    existing.map((b) => (b.id === id ? { ...b, status: 'fixed' } : b))
+  );
+}
+
+export async function deleteBugReport(id: string): Promise<void> {
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      await remove(ref(db, `bugReports/${id}`));
+      return;
+    } catch {
+      // Fallback locally
+    }
+  }
+  const existing = readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
+  writeLocalJson(
+    LOCAL_BUGS_KEY,
+    existing.filter((b) => b.id !== id)
+  );
+}
+
+export function subscribeAnnouncement(
+  callback: (announcement: AnnouncementRecord | null) => void
+): () => void {
+  const db = getFirebaseDatabase();
+  if (db) {
+    const annRef = ref(db, 'announcement');
+    const unsub = onValue(annRef, (snap) => {
+      callback(snap.exists() ? (snap.val() as AnnouncementRecord) : null);
+    });
+    return () => unsub();
+  }
+
+  callback(readLocalJson<AnnouncementRecord | null>(LOCAL_ANNOUNCEMENT_KEY, null));
+  const handler = () => {
+    callback(readLocalJson<AnnouncementRecord | null>(LOCAL_ANNOUNCEMENT_KEY, null));
+  };
+  window.addEventListener('matrix:announcement-updated', handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener('matrix:announcement-updated', handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+export async function publishAnnouncement(text: string | null): Promise<void> {
+  const clean = text?.trim() || '';
+  const payload: AnnouncementRecord | null = clean ? { text: clean, updatedAt: Date.now() } : null;
+
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      if (payload) await set(ref(db, 'announcement'), payload);
+      else await remove(ref(db, 'announcement'));
+      return;
+    } catch {
+      // Fallback locally
+    }
+  }
+
+  try {
+    if (payload) localStorage.setItem(LOCAL_ANNOUNCEMENT_KEY, JSON.stringify(payload));
+    else localStorage.removeItem(LOCAL_ANNOUNCEMENT_KEY);
+    window.dispatchEvent(new CustomEvent('matrix:announcement-updated'));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function getLocalCoins(): number {
+  try {
+    const raw = localStorage.getItem(LOCAL_COINS_KEY);
+    return raw ? Math.max(0, Number.parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function awardMatrixCoins(
+  playerId: string,
+  name: string,
+  avatar: AvatarId,
+  delta: number
+): Promise<number> {
+  const nextCoins = getLocalCoins() + Math.max(0, delta);
+  try {
+    localStorage.setItem(LOCAL_COINS_KEY, String(nextCoins));
+    window.dispatchEvent(new CustomEvent('matrix:coins-updated', { detail: nextCoins }));
+  } catch {
+    // Ignore storage issues
+  }
+
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const lbRef = ref(db, `leaderboard/${playerId}`);
+      const snap = await get(lbRef);
+      const prev = snap.exists() ? (snap.val() as Partial<LeaderboardEntry>) : {};
+      await set(lbRef, {
+        id: playerId,
+        name,
+        avatar,
+        coins: nextCoins,
+        wins: (prev.wins ?? 0) + (delta >= 50 ? 1 : 0),
+        updatedAt: Date.now(),
+      });
+      return nextCoins;
+    } catch {
+      // Fallback locally
+    }
+  }
+
+  const list = readLocalJson<Record<string, LeaderboardEntry>>(LOCAL_LEADERBOARD_KEY, {});
+  const prev = list[playerId];
+  list[playerId] = {
+    id: playerId,
+    name,
+    avatar,
+    coins: nextCoins,
+    wins: (prev?.wins ?? 0) + (delta >= 50 ? 1 : 0),
+    updatedAt: Date.now(),
+  };
+  writeLocalJson(LOCAL_LEADERBOARD_KEY, list);
+  return nextCoins;
+}
+
+export async function listLeaderboardTop10(): Promise<LeaderboardEntry[]> {
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const snap = await get(ref(db, 'leaderboard'));
+      if (!snap.exists()) return [];
+      const val = snap.val() as Record<string, LeaderboardEntry>;
+      return Object.values(val)
+        .sort((a, b) => (b.coins || 0) - (a.coins || 0))
+        .slice(0, 10);
+    } catch {
+      return [];
+    }
+  }
+  const map = readLocalJson<Record<string, LeaderboardEntry>>(LOCAL_LEADERBOARD_KEY, {});
+  return Object.values(map)
+    .sort((a, b) => (b.coins || 0) - (a.coins || 0))
+    .slice(0, 10);
+}
+
+export function getFavorites(): string[] {
+  return readLocalJson<string[]>(FAVORITES_KEY, []);
+}
+
+export function toggleFavoriteGame(gameId: string): string[] {
+  const current = getFavorites();
+  const next = current.includes(gameId)
+    ? current.filter((id) => id !== gameId)
+    : [gameId, ...current];
+  writeLocalJson(FAVORITES_KEY, next);
+  return next;
+}
+
+export function getRecentlyPlayed(): string[] {
+  return readLocalJson<string[]>(RECENT_GAMES_KEY, []);
+}
+
+export function recordRecentlyPlayed(gameId: string): string[] {
+  const current = getRecentlyPlayed().filter((id) => id !== gameId);
+  const next = [gameId, ...current].slice(0, 6);
+  writeLocalJson(RECENT_GAMES_KEY, next);
+  return next;
+}

@@ -1,4 +1,4 @@
-import { Globe, KeyRound, Search } from 'lucide-react';
+import { Dices, Globe, KeyRound, Megaphone, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ComingSoonModal } from '../components/hub/ComingSoonModal';
@@ -11,8 +11,16 @@ import { GAME_CATEGORIES, GAMES_REGISTRY, getGameById } from '../config/gamesReg
 import { useRoom } from '../context/RoomContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSound } from '../context/SoundContext';
+import {
+  getFavorites,
+  getRecentlyPlayed,
+  subscribeAnnouncement,
+  toggleFavoriteGame,
+} from '../services/communityService';
 import type { GameCategory, GameDefinition } from '../types/hub';
 import { CATEGORY_LABELS, getUiText } from '../utils/i18n';
+
+type QuickSmartFilter = 'all' | 'favorites' | '1v1' | 'party' | 'quick';
 
 export function HomePage() {
   const { sound } = useSound();
@@ -22,6 +30,10 @@ export function HomePage() {
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<GameCategory>('All');
+  const [quickFilter, setQuickFilter] = useState<QuickSmartFilter>('all');
+  const [favorites, setFavorites] = useState<string[]>(() => getFavorites());
+  const [recentGames] = useState<string[]>(() => getRecentlyPlayed());
+  const [announcement, setAnnouncement] = useState<string>('');
   const [previewGame, setPreviewGame] = useState<GameDefinition | null>(null);
   const [rulesGame, setRulesGame] = useState<GameDefinition | null>(null);
   const [aiModalGame, setAiModalGame] = useState<GameDefinition | null>(null);
@@ -43,8 +55,25 @@ export function HomePage() {
   useEffect(() => {
     const handler = () => setShowPublicRoomsModal(true);
     window.addEventListener('matrix:open-public-rooms', handler);
-    return () => window.removeEventListener('matrix:open-public-rooms', handler);
+    const unsubAnn = subscribeAnnouncement((ann) => setAnnouncement(ann?.text || ''));
+    return () => {
+      window.removeEventListener('matrix:open-public-rooms', handler);
+      unsubAnn();
+    };
   }, []);
+
+  const handleToggleFavorite = (gameId: string) => {
+    sound.playPop();
+    setFavorites(toggleFavoriteGame(gameId));
+  };
+
+  const handleSurpriseMe = () => {
+    sound.playCowrieToss();
+    const live = GAMES_REGISTRY.filter((g) => g.status === 'live');
+    if (live.length === 0) return;
+    const pick = live[Math.floor(Math.random() * live.length)];
+    setAiModalGame(pick);
+  };
 
   const handleJoinPublicRoom = async (roomCode: string) => {
     sound.playPop();
@@ -77,6 +106,18 @@ export function HomePage() {
   const filteredGames = useMemo(() => {
     const q = query.trim().toLowerCase();
     return GAMES_REGISTRY.filter((game) => {
+      if (quickFilter === 'favorites' && !favorites.includes(game.id)) return false;
+      if (quickFilter === '1v1' && !(game.minPlayers === 2 && game.maxPlayers === 2)) return false;
+      if (quickFilter === 'party' && game.maxPlayers < 4) return false;
+      if (
+        quickFilter === 'quick' &&
+        !game.tags.includes('Quick Reflex') &&
+        !game.estimatedMinutes.includes('1–2') &&
+        !game.estimatedMinutes.includes('2 min')
+      ) {
+        return false;
+      }
+
       const matchesCategory =
         selectedCategory === 'All' ||
         game.category === selectedCategory ||
@@ -94,7 +135,7 @@ export function HomePage() {
         game.description.toLowerCase().includes(q)
       );
     });
-  }, [query, selectedCategory]);
+  }, [favorites, query, quickFilter, selectedCategory]);
 
   const handleSelectGame = (game: GameDefinition) => {
     sound.playPop();
@@ -107,7 +148,18 @@ export function HomePage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-2 px-2 py-2 sm:space-y-4 sm:px-6 sm:py-5">
-      {/* Compact Search + Quick Join Bar */}
+      {/* Live Admin Announcement Strip (only rendered when active) */}
+      {announcement ? (
+        <div
+          data-testid="live-announcement-banner"
+          className="flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFF4CE] px-3 py-1.5 text-xs font-bold text-[#1E2433] shadow-[0_2px_0_#1E2433]"
+        >
+          <Megaphone className="h-3.5 w-3.5 shrink-0 text-[#D95D39]" />
+          <span className="truncate">{announcement}</span>
+        </div>
+      ) : null}
+
+      {/* Compact Search + Quick Join + Surprise Me Bar */}
       <section className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E2433]/45" />
@@ -120,17 +172,27 @@ export function HomePage() {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-2">
+          <button
+            type="button"
+            data-testid="surprise-me-btn"
+            onClick={handleSurpriseMe}
+            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#E8F3EB] px-2.5 py-1.5 font-display text-[11px] font-bold text-[#2E6F40] hover:bg-[#d8ebdd] sm:px-3 sm:text-sm"
+          >
+            <Dices className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{isMl ? 'ഏതെങ്കിലും!' : 'Surprise!'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
               sound.playPop();
               setShowPublicRoomsModal(true);
             }}
-            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] px-3 py-1.5 font-display text-xs font-bold text-[#D95D39] hover:bg-[#fae9c3] sm:text-sm"
+            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] px-2.5 py-1.5 font-display text-[11px] font-bold text-[#D95D39] hover:bg-[#fae9c3] sm:px-3 sm:text-sm"
           >
             <Globe className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{isMl ? 'പബ്ലിക് റൂമുകൾ' : 'Public Rooms'}</span>
+            <span className="truncate">{isMl ? 'പബ്ലിക്' : 'Public'}</span>
           </button>
 
           <button
@@ -143,7 +205,7 @@ export function HomePage() {
                 gameId: featuredGame.id,
               });
             }}
-            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-3.5 py-1.5 font-display text-xs font-bold text-white hover:bg-[#173e6e] sm:text-sm"
+            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-2.5 py-1.5 font-display text-[11px] font-bold text-white hover:bg-[#173e6e] sm:px-3.5 sm:text-sm"
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{ui.joinRoom}</span>
@@ -151,9 +213,39 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Category Filter Pills */}
+      {/* Single-Row Smart + Category Filter Pills */}
       <section className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {GAME_CATEGORIES.map((category) => {
+        {(
+          [
+            { id: 'all', label: isMl ? 'എല്ലാം' : 'All' },
+            { id: 'favorites', label: `❤️ (${favorites.length})` },
+            { id: '1v1', label: '1v1' },
+            { id: 'party', label: 'Party 4–8' },
+            { id: 'quick', label: 'Quick ⚡' },
+          ] as const
+        ).map((qf) => {
+          const active = quickFilter === qf.id && selectedCategory === 'All';
+          return (
+            <button
+              key={qf.id}
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                setSelectedCategory('All');
+                setQuickFilter(qf.id);
+              }}
+              className={`min-h-[34px] shrink-0 rounded-full border-2 px-3 py-1 font-display text-xs font-bold transition ${
+                active
+                  ? 'border-[#1E2433] bg-[#1D4E89] text-white shadow-[0_2px_0_#1E2433]'
+                  : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/75 hover:border-[#1E2433]/35'
+              }`}
+            >
+              {qf.label}
+            </button>
+          );
+        })}
+
+        {GAME_CATEGORIES.filter((c) => c !== 'All').map((category) => {
           const active = selectedCategory === category;
           const label = CATEGORY_LABELS[category]?.[settings.language] ?? category;
           return (
@@ -162,6 +254,7 @@ export function HomePage() {
               type="button"
               onClick={() => {
                 sound.playPop();
+                setQuickFilter('all');
                 setSelectedCategory(category);
               }}
               className={`min-h-[34px] shrink-0 rounded-full border-2 px-3 py-1 font-display text-xs font-bold transition ${
@@ -175,6 +268,33 @@ export function HomePage() {
           );
         })}
       </section>
+
+      {/* Recently Played Strip (only shown after user plays a game) */}
+      {recentGames.length > 0 && !query && selectedCategory === 'All' && quickFilter === 'all' ? (
+        <section className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <span className="shrink-0 text-[11px] font-bold text-[#1E2433]/60">
+            {isMl ? 'കളിച്ചവ:' : 'Recent:'}
+          </span>
+          {recentGames.map((rid) => {
+            const g = getGameById(rid);
+            if (!g) return null;
+            return (
+              <button
+                key={rid}
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setAiModalGame(g);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#1E2433]/15 bg-[#FFFDF8] px-2.5 py-1 text-[11px] font-bold text-[#1E2433] hover:border-[#2E6F40]"
+              >
+                <span>{g.icon}</span>
+                <span>{isMl ? g.malayalamTitle : g.title}</span>
+              </button>
+            );
+          })}
+        </section>
+      ) : null}
 
       {/* Compact Multi-Column Games Grid Right at the Top */}
       <section className="space-y-2.5">
@@ -215,6 +335,8 @@ export function HomePage() {
               <GameCard
                 key={game.id}
                 game={game}
+                isFavorite={favorites.includes(game.id)}
+                onToggleFavorite={handleToggleFavorite}
                 onSelect={handleSelectGame}
                 onPlayWithAi={(g) => {
                   sound.playPop();

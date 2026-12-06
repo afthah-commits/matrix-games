@@ -21,8 +21,10 @@ import type {
   RoomVisibility,
   SyncBackendMode,
 } from '../types/room';
+import { AVATAR_OPTIONS } from '../utils/avatars';
 import { pickRandomBotCharacters } from '../utils/botNames';
 import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
+import { awardMatrixCoins, recordRecentlyPlayed } from '../services/communityService';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
 const ROOM_SESSION_KEYS = [
@@ -57,13 +59,18 @@ function loadSavedProfile(): PlayerProfile {
       const parsed = JSON.parse(raw) as PlayerProfile;
       if (parsed?.id && parsed?.name) return parsed;
     }
+    const savedName = localStorage.getItem('matrix_player_name')?.trim() || '';
+    const savedAvatar = (localStorage.getItem('matrix_player_avatar') as AvatarId | null) || 'mundu';
+    if (savedName) {
+      return { id: createUid(), name: savedName, avatar: savedAvatar };
+    }
   } catch {
     // Ignore storage issues
   }
   return {
     id: createUid(),
     name: '',
-    avatar: 'chaya',
+    avatar: 'mundu',
   };
 }
 
@@ -99,6 +106,7 @@ interface RoomContextValue {
   ) => Promise<{ code: string; matched: boolean }>;
   joinRoom: (rawCode: string, overrideProfile?: PlayerProfile) => Promise<boolean>;
   toggleRoomVisibility: (visibility: RoomVisibility) => Promise<void>;
+  toggleRoomLock: (locked: boolean) => Promise<void>;
   leaveRoom: () => Promise<void>;
   kickPlayer: (playerId: string) => Promise<void>;
   changeGame: (gameId: string) => Promise<void>;
@@ -136,11 +144,26 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       // sessionStorage keeps each browser tab unique for easy multi-tab testing!
       sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ ...next, id: next.id }));
+      localStorage.setItem('matrix_player_name', trimmed);
+      localStorage.setItem('matrix_player_avatar', avatar);
     } catch {
       // Ignore storage errors
     }
+    if (activeCode) {
+      void syncEngine.mutateRoom(activeCode, (curr) => {
+        const me = curr.players?.[next.id];
+        if (!me) return null;
+        return {
+          ...curr,
+          players: {
+            ...curr.players,
+            [next.id]: { ...me, name: trimmed, avatar },
+          },
+        };
+      });
+    }
     return next;
-  }, [profile.id]);
+  }, [activeCode, profile.id]);
 
   useEffect(() => {
     roomUnsubRef.current?.();
@@ -438,6 +461,10 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       const roomCap = existing.maxPlayers ?? MAX_PLAYERS;
       const playerCount = Object.keys(existing.players || {}).length;
       const alreadyInRoom = Boolean(existing.players?.[activeProfile.id]);
+      if (!alreadyInRoom && existing.locked) {
+        setError(`Room ${code} is locked by the host.`);
+        return false;
+      }
       if (!alreadyInRoom && playerCount >= roomCap) {
         setError(`Room ${code} is full (max ${roomCap} players).`);
         return false;
@@ -559,6 +586,17 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       // Room state already cleared locally; ignore transient network failure
     }
   }, [activeCode, profile.id, room?.code]);
+
+  const toggleRoomLock = useCallback(
+    async (locked: boolean) => {
+      if (!activeCode || !room || room.hostId !== profile.id) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        locked,
+      }));
+    },
+    [activeCode, profile.id, room]
+  );
 
   const kickPlayer = useCallback(
     async (playerId: string) => {
@@ -776,6 +814,48 @@ export function RoomProvider({ children }: { children: ReactNode }) {
 
   const isHost = Boolean(room && room.hostId === profile.id);
 
+  const rewardedMatchRef = useRef<string>('');
+  const recordedRecentRef = useRef<string>('');
+
+  // Record recently played games & award +50..+150 Matrix Coins cleanly on match completion
+  useEffect(() => {
+    if (!room) return;
+    if (room.status === 'playing') {
+      const recentKey = `${room.code}:${room.gameId}`;
+      if (recordedRecentRef.current !== recentKey) {
+        recordedRecentRef.current = recentKey;
+        recordRecentlyPlayed(room.gameId);
+      }
+    }
+    const gs = room.gameState as { phase?: string; winnerId?: string | null } | null;
+    const phase = gs?.phase;
+    const isMatchEnd =
+      phase === 'podium' ||
+      phase === 'finished' ||
+      phase === 'match-win' ||
+      phase === 'match-summary';
+    if (!isMatchEnd) {
+      rewardedMatchRef.current = '';
+      return;
+    }
+    const rewardKey = `${room.code}:${room.gameId}:${phase}:${room.createdAt}`;
+    if (rewardedMatchRef.current === rewardKey) return;
+    rewardedMatchRef.current = rewardKey;
+
+    const allPlayers = Object.values(room.players || {});
+    const maxScore = Math.max(0, ...allPlayers.map((p) => p.score || 0));
+    const myScore = room.players?.[profile.id]?.score || 0;
+    const isWinner =
+      gs?.winnerId === profile.id || (maxScore > 0 && myScore >= maxScore);
+    const coinsDelta = isWinner ? (allPlayers.length >= 4 ? 150 : 100) : 50;
+    void awardMatrixCoins(
+      profile.id,
+      profile.name || 'Player 1',
+      profile.avatar || AVATAR_OPTIONS[0].id,
+      coinsDelta
+    );
+  }, [profile.avatar, profile.id, profile.name, room]);
+
   const value: RoomContextValue = {
     profile,
     updateProfile,
@@ -791,6 +871,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     quickMatch1v1,
     joinRoom,
     toggleRoomVisibility,
+    toggleRoomLock,
     leaveRoom,
     kickPlayer,
     changeGame,

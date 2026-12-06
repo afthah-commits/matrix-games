@@ -131,3 +131,47 @@
   background: rgba(30, 36, 51, 0.18);
   border-radius: 9999px;
 }
+
+/* Night / Dark Chalkboard Theme */
+html.matrix-dark body {
+  background-color: #111622;
+  color: #F3F4F6;
+}
+
+html.matrix-dark .notebook-paper {
+  background-color: #141A29;
+  background-image:
+    linear-gradient(to right, transparent 47px, rgba(217, 93, 57, 0.18) 47px, rgba(217, 93, 57, 0.18) 49px, transparent 49px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 31px,
+      rgba(148, 163, 184, 0.08) 31px,
+      rgba(148, 163, 184, 0.08) 32px
+    );
+}
+
+html.matrix-dark header,
+html.matrix-dark footer {
+  background-color: rgba(20, 26, 41, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #E5E7EB;
+}
+
+html.matrix-dark [class*="bg-[#FFFDF8]"],
+html.matrix-dark [class*="bg-[#FAF7F0]"] {
+  background-color: #1C2436;
+  color: #F3F4F6;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html.matrix-dark [class*="text-[#1E2433]"] {
+  color: #E5E7EB;
+}
+
+html.matrix-dark input,
+html.matrix-dark select {
+  background-color: #111827;
+  color: #F9FAFB;
+  border-color: rgba(255, 255, 255, 0.2);
+}

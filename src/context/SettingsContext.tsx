@@ -12,6 +12,7 @@ export interface MatrixSettings {
   vibrationEnabled: boolean;
   defaultTurnTimer: DefaultTurnTimerPref;
   botDifficulty: BotDifficulty;
+  darkMode: boolean;
 }
 
 const SETTINGS_STORAGE_KEY = 'matrixgames_settings_v1';
@@ -23,6 +24,7 @@ const DEFAULT_SETTINGS: MatrixSettings = {
   vibrationEnabled: true,
   defaultTurnTimer: 30,
   botDifficulty: 'normal',
+  darkMode: false,
 };
 
 function loadInitialSettings(): MatrixSettings {
@@ -51,6 +53,7 @@ function loadInitialSettings(): MatrixSettings {
           parsed.botDifficulty === 'pro'
             ? parsed.botDifficulty
             : 'normal',
+        darkMode: Boolean(parsed.darkMode),
       };
     }
   } catch {
@@ -66,6 +69,7 @@ interface SettingsContextValue {
   closeSettings: () => void;
   updateSettings: (patch: Partial<MatrixSettings>) => void;
   setLanguage: (lang: AppLanguage) => void;
+  toggleDarkMode: () => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -78,6 +82,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     soundEngine.setMuted(!settings.soundEnabled);
     soundEngine.setVolume(settings.sfxVolume / 100);
     soundEngine.setVibrationEnabled(settings.vibrationEnabled);
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('matrix-dark', settings.darkMode);
+    }
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     } catch {
@@ -93,6 +100,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSettings((prev) => ({ ...prev, language }));
   }, []);
 
+  const toggleDarkMode = useCallback(() => {
+    setSettings((prev) => ({ ...prev, darkMode: !prev.darkMode }));
+  }, []);
+
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
@@ -105,6 +116,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         closeSettings,
         updateSettings,
         setLanguage,
+        toggleDarkMode,
       }}
     >
       {children}

@@ -1,11 +1,15 @@
 export type AvatarId =
-  | 'chaya'
-  | 'boat'
+  | 'mundu'
+  | 'kallan'
+  | 'police'
   | 'crown'
   | 'detective'
-  | 'pencil'
-  | 'coconut'
   | 'elephant'
+  | 'thatha'
+  | 'chaya'
+  | 'boat'
+  | 'coconut'
+  | 'pencil'
   | 'schoolbag';
 
 export interface Player {
@@ -59,6 +63,7 @@ export interface PublicRoomSummary {
 export interface RoomState<TGameState = unknown> {
   code: string;
   visibility: RoomVisibility;
+  locked?: boolean;
   roomTitle?: string;
   maxPlayers?: number;
   hostId: string;

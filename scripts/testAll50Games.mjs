@@ -435,7 +435,7 @@ async function interactWithActiveGame(page, gameId) {
   for (let b = 0; b < btnCount && clicked < 2; b++) {
     const btn = gameButtons.nth(b);
     const label = ((await btn.textContent()) || '') + ' ' + ((await btn.getAttribute('aria-label')) || '');
-    if (/Lobby|പുറത്തിറങ്ങാം|Leave|Settings|സെറ്റിംഗ്സ്|How to Play|കളി നിയമം|Ayyo|Kitti|Suspicious|Mass|Pavam|Send|Njan alla|innocent|Check their|sweating/i.test(label)) {
+    if (/Lobby|പുറത്തിറങ്ങാം|Leave|Settings|സെറ്റിംഗ്സ്|How to Play|കളി നിയമം|Ayyo|Kitti|Suspicious|Mass|Pavam|Send|Njan alla|innocent|Check their|sweating|എടാ കള്ളാ|പണി പാളി|ഞാൻ ജയിച്ചേ|വേഗം കളിക്ക്|React/i.test(label)) {
       continue;
     }
     if (await btn.isVisible().catch(() => false)) {
@@ -507,7 +507,58 @@ async function run() {
       }
     });
 
-    // 1. Verify Compact Home Page + Public Rooms Header Modal + Join Modal
+    // 1. Verify One-Time Welcome Modal -> saves name & never re-appears after reload
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-testid="welcome-modal"]', { timeout: 5000 });
+    await page.fill('[data-testid="welcome-name-input"]', 'അനന്തു');
+    await page.locator('[data-welcome-avatar="kallan"]').click();
+    await page.locator('[data-testid="welcome-start-btn"]').click();
+    await page.waitForSelector('[data-testid="welcome-modal"]', { state: 'detached', timeout: 4000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem('matrix_player_name')), 'അനന്തു');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-game-id]');
+    assert.equal(await page.locator('[data-testid="welcome-modal"]').count(), 0, 'Welcome modal must not return on subsequent visits');
+
+    // 2. Verify Night Mode, Surprise Me, Leaderboard, Bug Report, and /admin PIN Gate
+    await page.locator('[data-testid="toggle-dark-mode"]').click();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('matrix-dark')),
+      true,
+      'Night mode class did not activate'
+    );
+    await page.locator('[data-testid="toggle-dark-mode"]').click();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('matrix-dark')),
+      false,
+      'Night mode class did not deactivate'
+    );
+
+    await page.locator('[data-testid="surprise-me-btn"]').click();
+    await page.waitForSelector('[data-start-ai-match="true"]', { timeout: 4000 });
+    await page.getByRole('button', { name: 'Close AI setup' }).click();
+
+    await page.locator('[data-testid="open-leaderboard-btn"]').click();
+    await page.waitForSelector('[data-testid="leaderboard-modal"]', { timeout: 4000 });
+    await page.getByRole('button', { name: 'Close leaderboard' }).click();
+
+    await page.locator('[data-testid="open-bug-report-btn"]').click();
+    await page.waitForSelector('[data-testid="bug-report-modal"]', { timeout: 4000 });
+    await page.fill('[data-testid="bug-note-input"]', 'Automated E2E verification note');
+    await page.locator('[data-testid="bug-submit-btn"]').click();
+    await page.waitForSelector('[data-testid="bug-report-modal"]', { state: 'detached', timeout: 4000 });
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-testid="admin-pin-input"]', { timeout: 4000 });
+    await page.fill('[data-testid="admin-pin-input"]', '0000');
+    await page.locator('[data-testid="admin-pin-submit"]').click();
+    assert.equal(await page.locator('[data-testid="admin-dashboard"]').count(), 0, 'Wrong PIN unlocked admin');
+    await page.fill('[data-testid="admin-pin-input"]', '2121');
+    await page.locator('[data-testid="admin-pin-submit"]').click();
+    await page.waitForSelector('[data-testid="admin-dashboard"]', { timeout: 4000 });
+    const adminText = await page.locator('[data-testid="admin-dashboard"]').innerText();
+    assert.ok(adminText.includes('Visitors (1)') && adminText.includes('Bugs (1)'), `Unexpected Admin counts: ${adminText}`);
+
+    // 3. Verify Compact Home Page + Public Rooms Header Modal + Join Modal
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-game-id]');
     const renderedCards = await page.locator('[data-game-id]').count();

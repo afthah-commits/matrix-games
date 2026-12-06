@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Crown,
+  Edit3,
   Gamepad2,
   Globe,
   HelpCircle,
@@ -11,7 +12,9 @@ import {
   LogOut,
   Plus,
   Search,
+  Share2,
   Trash2,
+  Unlock,
   UserX,
   Users,
 } from 'lucide-react';
@@ -21,9 +24,11 @@ import { GAMES_REGISTRY, getGameById } from '../../config/gamesRegistry';
 import { useRoom } from '../../context/RoomContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
-import { getAvatarMeta } from '../../utils/avatars';
+import type { AvatarId } from '../../types/room';
+import { AVATAR_OPTIONS } from '../../utils/avatars';
 import { getUiText } from '../../utils/i18n';
 import { buildInviteUrl } from '../../utils/roomCode';
+import { AvatarBadge } from '../common/AvatarBadge';
 import { GameRulesModal } from '../hub/GameRulesModal';
 import { MiniChat } from './MiniChat';
 import { ReactionBar } from './ReactionBar';
@@ -41,17 +46,22 @@ export function RoomLobby() {
     addDemoBot,
     removeDemoBot,
     toggleRoomVisibility,
+    toggleRoomLock,
+    updateProfile,
     leaveRoom,
     setRoomStatus,
   } = useRoom();
   const { sound } = useSound();
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
   const navigate = useNavigate();
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [gameSearch, setGameSearch] = useState('');
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [draftName, setDraftName] = useState(profile.name);
+  const [draftAvatar, setDraftAvatar] = useState<AvatarId>(profile.avatar);
 
   if (!room) return null;
 
@@ -86,6 +96,13 @@ export function RoomLobby() {
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
+  const shareOnWhatsApp = () => {
+    sound.playPop();
+    const url = buildInviteUrl(room.code);
+    const msg = `വാ കളിക്കാം! 🎮 Matrix Games-ൽ ${activeGame.malayalamTitle} (${activeGame.title}) കളിക്കാൻ റൂം കോഡ് ${room.code} വഴി കയറൂ: ${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
   const handleLeave = async () => {
     sound.playPop();
     await leaveRoom();
@@ -103,30 +120,76 @@ export function RoomLobby() {
                 Matrix Games Room
               </span>
               {isHost ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playPop();
-                    toggleRoomVisibility(room.visibility === 'public' ? 'private' : 'public');
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
-                    room.visibility === 'public'
-                      ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40] hover:bg-[#d6ebdc]'
-                      : 'border-[#D95D39]/35 bg-[#FCECE7] text-[#D95D39] hover:bg-[#f9ded6]'
-                  }`}
-                >
-                  {room.visibility === 'public' ? (
-                    <>
-                      <Globe className="h-3 w-3" />
-                      Public (Tap to Lock)
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="h-3 w-3" />
-                      Private (Tap to Make Public)
-                    </>
-                  )}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playPop();
+                      toggleRoomVisibility(room.visibility === 'public' ? 'private' : 'public');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                      room.visibility === 'public'
+                        ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40] hover:bg-[#d6ebdc]'
+                        : 'border-[#D95D39]/35 bg-[#FCECE7] text-[#D95D39] hover:bg-[#f9ded6]'
+                    }`}
+                  >
+                    {room.visibility === 'public' ? (
+                      <>
+                        <Globe className="h-3 w-3" />
+                        Public
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        Private
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="room-lock-toggle"
+                    onClick={() => {
+                      sound.playPop();
+                      void toggleRoomLock(!room.locked);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                      room.locked
+                        ? 'border-[#D95D39] bg-[#FCECE7] text-[#D95D39]'
+                        : 'border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433]/75'
+                    }`}
+                  >
+                    {room.locked ? (
+                      <>
+                        <Lock className="h-3 w-3" />
+                        Locked 🔒
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="h-3 w-3" />
+                        Open
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="bot-difficulty-pill"
+                    onClick={() => {
+                      sound.playPop();
+                      updateSettings({
+                        botDifficulty: settings.botDifficulty === 'pro' ? 'easy' : 'pro',
+                      });
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                      settings.botDifficulty === 'pro'
+                        ? 'border-[#D95D39]/40 bg-[#FCECE7] text-[#D95D39]'
+                        : 'border-[#2E6F40]/35 bg-[#E8F3EB] text-[#2E6F40]'
+                    }`}
+                  >
+                    🤖 {settings.botDifficulty === 'pro' ? 'കില്ലാഡി Hard' : 'പാവം Easy'}
+                  </button>
+                </>
               ) : (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -189,6 +252,16 @@ export function RoomLobby() {
             >
               <HelpCircle className="h-3.5 w-3.5" />
               {ui.howToPlay}
+            </button>
+
+            <button
+              type="button"
+              data-testid="whatsapp-share-btn"
+              onClick={shareOnWhatsApp}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#25D366] px-3.5 py-2 font-display text-xs font-bold text-[#1E2433] hover:bg-[#20bd5a] sm:text-sm"
+            >
+              <Share2 className="h-4 w-4" />
+              WhatsApp
             </button>
 
             <button
@@ -264,7 +337,6 @@ export function RoomLobby() {
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {playersList.map((player) => {
-                const avatar = getAvatarMeta(player.avatar);
                 const isMe = player.id === profile.id;
 
                 return (
@@ -276,6 +348,24 @@ export function RoomLobby() {
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]'
                     }`}
                   >
+                    {isMe ? (
+                      <button
+                        type="button"
+                        data-testid="edit-lobby-profile-btn"
+                        onClick={() => {
+                          sound.playPop();
+                          setDraftName(profile.name);
+                          setDraftAvatar(profile.avatar);
+                          setEditingProfile((v) => !v);
+                        }}
+                        title="Edit Name / Avatar"
+                        aria-label="Edit Name or Avatar"
+                        className="absolute right-2 top-2 rounded-lg border border-[#1E2433]/15 bg-white p-1 text-[#1D4E89] hover:bg-[#E7F0FA]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+
                     {player.isHost ? (
                       <span
                         title="Room Host"
@@ -316,11 +406,7 @@ export function RoomLobby() {
                       </button>
                     ) : null}
 
-                    <div
-                      className={`mt-2 flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#1E2433]/15 text-2xl ${avatar.bgClass}`}
-                    >
-                      {avatar.emoji}
-                    </div>
+                    <AvatarBadge avatar={player.avatar} size="md" className="mt-2" />
                     <p className="mt-2 line-clamp-1 font-display text-sm font-bold text-[#1E2433]">
                       {player.name}
                     </p>
@@ -348,6 +434,62 @@ export function RoomLobby() {
                 </div>
               ))}
             </div>
+
+            {editingProfile ? (
+              <div className="mt-4 rounded-2xl border-2 border-[#1E2433] bg-[#FFF4CE]/55 p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-sm font-bold text-[#1E2433]">
+                    പേരും അവതാറും മാറ്റൂ (Edit Profile)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(false)}
+                    className="text-xs font-bold text-[#D95D39]"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    className="min-h-[42px] flex-1 rounded-xl border-2 border-[#1E2433]/20 bg-white px-3 text-sm font-bold text-[#1E2433]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playPop();
+                      updateProfile(draftName, draftAvatar);
+                      setEditingProfile(false);
+                    }}
+                    className="rounded-xl border-2 border-[#1E2433] bg-[#2E6F40] px-4 text-xs font-bold text-white"
+                  >
+                    Save
+                  </button>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
+                  {AVATAR_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setDraftAvatar(opt.id);
+                      }}
+                      className={`flex items-center justify-center rounded-xl border-2 p-1 ${
+                        draftAvatar === opt.id
+                          ? 'border-[#1E2433] bg-white shadow-xs'
+                          : 'border-transparent bg-white/50'
+                      }`}
+                    >
+                      <AvatarBadge avatar={opt.id} size="sm" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* Host Game Switcher (plug-and-play across all 12 live games) */}

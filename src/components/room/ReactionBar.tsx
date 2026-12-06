@@ -1,20 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { useRoom } from '../../context/RoomContext';
+import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
 import type { ReactionEvent } from '../../types/room';
-import { getAvatarMeta } from '../../utils/avatars';
+import { AvatarBadge } from '../common/AvatarBadge';
 
-const QUICK_REACTIONS = [
-  { label: 'Ayyo!', emoji: '😱' },
-  { label: 'Kitti!', emoji: '🎯' },
-  { label: 'Suspicious...', emoji: '🤨' },
-  { label: 'Mass!', emoji: '🔥' },
-  { label: 'Pavam!', emoji: '🥹' },
+const EMOJI_REACTIONS = [
+  { label: 'HaHa', emoji: '😂' },
+  { label: 'Fire', emoji: '🔥' },
+  { label: 'Shock', emoji: '😱' },
+  { label: 'Clap', emoji: '👏' },
+];
+
+const MALAYALAM_CHIPS = [
+  { label: 'എടാ കള്ളാ!', emoji: '👀' },
+  { label: 'പണി പാളി', emoji: '😂' },
+  { label: 'ഞാൻ ജയിച്ചേ!', emoji: '🔥' },
+  { label: 'വേഗം കളിക്ക്', emoji: '⏳' },
 ];
 
 export function ReactionBar() {
   const { room, sendReaction } = useRoom();
+  const { settings } = useSettings();
   const { sound } = useSound();
   const [floating, setFloating] = useState<ReactionEvent[]>([]);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -28,8 +36,15 @@ export function ReactionBar() {
 
     if (fresh.length > 0) {
       fresh.forEach((r) => seenIdsRef.current.add(r.id));
-      setFloating((prev) => [...prev.slice(-6), ...fresh]);
+      setFloating((prev) => [...prev.slice(-4), ...fresh]);
       sound.playReaction();
+      if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(30);
+        } catch {
+          // Ignore unsupported vibrate calls
+        }
+      }
 
       const timer = setTimeout(() => {
         const freshIds = new Set(fresh.map((f) => f.id));
@@ -38,59 +53,76 @@ export function ReactionBar() {
 
       return () => clearTimeout(timer);
     }
-  }, [room?.reactions, sound]);
+  }, [room?.reactions, settings.vibrationEnabled, sound]);
 
   const handleReact = (label: string, emoji: string) => {
-    sendReaction(label, emoji);
+    sound.playPop();
+    if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(30);
+      } catch {
+        // Ignore unsupported vibrate calls
+      }
+    }
+    void sendReaction(label, emoji);
   };
 
   return (
     <>
-      {/* Floating live reaction toasts */}
-      <div className="pointer-events-none fixed bottom-24 right-4 z-50 flex flex-col items-end gap-2 sm:right-8">
+      {/* Floating live 2.5s auto-dismissing reaction bubbles */}
+      <div className="pointer-events-none fixed bottom-24 right-3 z-50 flex flex-col items-end gap-2 sm:right-8">
         <AnimatePresence>
-          {floating.map((item) => {
-            const avatar = getAvatarMeta(item.avatar);
-            return (
-              <motion.div
-                key={item.id}
-                initial={{ opacity: 0, y: 20, scale: 0.85 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -24, scale: 0.9 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-                className="flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3.5 py-2 shadow-[0_4px_0_#1E2433]"
-              >
-                <span className="text-lg">{avatar.emoji}</span>
-                <div className="text-left">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/60">
-                    {item.playerName}
-                  </p>
-                  <p className="font-display text-sm font-bold text-[#1E2433]">
-                    {item.emoji} {item.label}
-                  </p>
-                </div>
-              </motion.div>
-            );
-          })}
+          {floating.map((item) => (
+            <motion.div
+              key={item.id}
+              initial={{ opacity: 0, y: 20, scale: 0.85 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -24, scale: 0.9 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+              className="flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3.5 py-2 shadow-[0_4px_0_#1E2433]"
+            >
+              <AvatarBadge avatar={item.avatar} size="xs" />
+              <div className="text-left">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/60">
+                  {item.playerName}
+                </p>
+                <p className="font-display text-sm font-bold text-[#1E2433]">
+                  {item.emoji} {item.label === 'HaHa' || item.label === 'Fire' || item.label === 'Shock' || item.label === 'Clap' ? '' : item.label}
+                </p>
+              </div>
+            </motion.div>
+          ))}
         </AnimatePresence>
       </div>
 
-      {/* Quick Reaction Bar */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] px-3 py-2 shadow-xs sm:gap-2">
-        <span className="mr-1 hidden text-[11px] font-bold uppercase tracking-wider text-[#1E2433]/50 sm:inline">
-          React:
-        </span>
-        {QUICK_REACTIONS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={() => handleReact(item.label, item.emoji)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-bold text-[#1E2433] transition hover:-translate-y-0.5 hover:border-[#1E2433]/40 hover:bg-[#FDF5E2] active:translate-y-0"
-          >
-            <span>{item.emoji}</span>
-            <span>{item.label}</span>
-          </button>
-        ))}
+      {/* Compact 4 Emojis + 4 Malayalam Quick-Chat Bar */}
+      <div className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] px-2.5 py-2 shadow-xs">
+        <div className="flex items-center justify-center gap-1.5">
+          {EMOJI_REACTIONS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => handleReact(item.label, item.emoji)}
+              aria-label={`React ${item.emoji}`}
+              className="inline-flex min-h-[34px] min-w-[44px] items-center justify-center rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-base transition hover:-translate-y-0.5 hover:bg-[#FDF5E2] active:translate-y-0"
+            >
+              {item.emoji}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {MALAYALAM_CHIPS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => handleReact(item.label, item.emoji)}
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-0.5 text-[11px] font-bold text-[#1E2433] transition hover:border-[#2E6F40]/40 hover:bg-[#E8F3EB]"
+            >
+              <span>{item.label}</span>
+              <span>{item.emoji}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-import { HelpCircle, Lock, Play, Users } from 'lucide-react';
+import { Heart, HelpCircle, Lock, Play, Users } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import type { GameDefinition } from '../../types/hub';
 import { getUiText } from '../../utils/i18n';
@@ -6,6 +6,8 @@ import { GameThumbnail } from './GameThumbnail';
 
 interface GameCardProps {
   game: GameDefinition;
+  isFavorite?: boolean;
+  onToggleFavorite?: (gameId: string) => void;
   onSelect: (game: GameDefinition) => void;
   onPlayWithAi?: (game: GameDefinition) => void;
   onOpenRules?: (game: GameDefinition) => void;
@@ -13,6 +15,8 @@ interface GameCardProps {
 
 export function GameCard({
   game,
+  isFavorite = false,
+  onToggleFavorite,
   onSelect,
   onPlayWithAi,
   onOpenRules,
@@ -53,6 +57,25 @@ export function GameCard({
           </span>
 
           <div className="absolute right-1.5 top-1.5 flex items-center gap-1">
+            {onToggleFavorite && (
+              <button
+                type="button"
+                data-favorite-game={game.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(game.id);
+                }}
+                title={isFavorite ? 'Remove Favorite' : 'Add to Favorites'}
+                aria-label={`Favorite ${game.title}`}
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-xs transition ${
+                  isFavorite
+                    ? 'border-[#D95D39] bg-[#FCECE7] text-[#D95D39]'
+                    : 'border-[#1E2433]/20 bg-[#FFFDF8]/95 text-[#1E2433]/45 hover:text-[#D95D39]'
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+              </button>
+            )}
             {onOpenRules && (
               <button
                 type="button"
