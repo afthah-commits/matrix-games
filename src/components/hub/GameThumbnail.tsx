@@ -895,6 +895,49 @@ export function GameThumbnail({
       );
       break;
 
+    case 'pambum-koniyum':
+      scene = (
+        <g>
+          <rect width="240" height="120" fill="#F5EEDC" />
+          {[0, 1, 2, 3, 4].map((c) => (
+            <rect
+              key={c}
+              x={24 + c * 38}
+              y={16}
+              width="38"
+              height="88"
+              fill={c % 2 === 0 ? '#FFFDF8' : '#E8F3EB'}
+              stroke="#1E2433"
+              strokeOpacity="0.18"
+            />
+          ))}
+          <line x1="56" y1="96" x2="94" y2="26" stroke="#7C4A2D" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="70" y1="96" x2="108" y2="26" stroke="#7C4A2D" strokeWidth="3.5" strokeLinecap="round" />
+          {[0.25, 0.5, 0.75].map((t) => (
+            <line
+              key={t}
+              x1={56 + 38 * t}
+              y1={96 - 70 * t}
+              x2={70 + 38 * t}
+              y2={96 - 70 * t}
+              stroke="#B45309"
+              strokeWidth="2.5"
+            />
+          ))}
+          <path
+            d="M 186 24 Q 144 46 172 64 T 148 98"
+            fill="none"
+            stroke="#D95D39"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <circle cx="186" cy="24" r="6" fill="#D95D39" />
+          <circle cx="44" cy="92" r="7" fill="#1D4E89" stroke="#FFFFFF" strokeWidth="2" />
+          <text x="198" y="102" textAnchor="middle" fontSize="14" fontWeight="900" fill="#2E6F40">100</text>
+        </g>
+      );
+      break;
+
     case 'quick-math':
       scene = (
         <g>

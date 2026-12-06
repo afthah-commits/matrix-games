@@ -28,6 +28,7 @@ import { createInitialNpatState } from '../games/name-place-animal-thing/engine'
 import { createInitialOruState } from '../games/oru-card/engine';
 import { createInitialOthelloState } from '../games/othello/engine';
 import { createInitialPallankuzhiState } from '../games/pallankuzhi/engine';
+import { createInitialPambumState } from '../games/pambum-koniyum/engine';
 import { createInitialPatternEchoState } from '../games/pattern-echo/engine';
 import { createInitialPenaltyState } from '../games/penalty-shootout/engine';
 import { createInitialTanksState } from '../games/pocket-tanks/engine';
@@ -267,6 +268,11 @@ export function createQuickMatchGameState(
       return createInitialTowerStackerState(ordered, {
         speed: options.difficulty === 'pro' ? 'turbo' : 'normal',
         targetBlocks: 15,
+      });
+    case 'pambum-koniyum':
+      return createInitialPambumState(ordered, {
+        exactFinish: true,
+        bonusOnSix: true,
       });
     default:
       return null;

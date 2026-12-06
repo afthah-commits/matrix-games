@@ -1,6 +1,6 @@
 import confetti from 'canvas-confetti';
 import { ArrowLeft, Crown, Eye, RotateCcw, Shield, Users } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -14,15 +14,116 @@ import {
   BOARD_SIZE,
   COIN_R,
   createInitialCarromState,
+  createShotBodies,
+  finalizeCarromOutcome,
   FRAME_PAD,
   getBaselineY,
   pickCarromBotShot,
   POCKET_R,
   POCKETS,
-  simulateCarromShot,
+  stepCarromPhysics,
   STRIKER_R,
+  type CarromBody,
 } from './engine';
 import type { CarromGameState } from './types';
+
+function drawCarromBoardFrame(
+  ctx: CanvasRenderingContext2D,
+  coins: Array<{ color: 'white' | 'black' | 'queen'; x: number; y: number; pocketed: boolean }>,
+  striker: { x: number; y: number; visible: boolean },
+  aimDrag: { dx: number; dy: number } | null
+) {
+  // Outer hardwood frame
+  ctx.fillStyle = '#6F451E';
+  ctx.fillRect(0, 0, BOARD_SIZE, BOARD_SIZE);
+
+  // Inner birch playing surface
+  ctx.fillStyle = '#F5ECD7';
+  ctx.fillRect(FRAME_PAD, FRAME_PAD, BOARD_SIZE - FRAME_PAD * 2, BOARD_SIZE - FRAME_PAD * 2);
+
+  // Baselines
+  ctx.strokeStyle = 'rgba(217, 93, 57, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(58, 44, BOARD_SIZE - 116, 20);
+  ctx.strokeRect(58, BOARD_SIZE - 64, BOARD_SIZE - 116, 20);
+
+  // Center star circle
+  ctx.strokeStyle = 'rgba(30, 36, 51, 0.35)';
+  ctx.beginPath();
+  ctx.arc(BOARD_SIZE / 2, BOARD_SIZE / 2, 42, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(BOARD_SIZE / 2, BOARD_SIZE / 2, 12, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 4 Corner Pockets
+  POCKETS.forEach((pk) => {
+    ctx.beginPath();
+    ctx.arc(pk.x, pk.y, POCKET_R, 0, Math.PI * 2);
+    ctx.fillStyle = '#1E2433';
+    ctx.fill();
+  });
+
+  // Coins
+  coins.forEach((c) => {
+    if (c.pocketed) return;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, COIN_R, 0, Math.PI * 2);
+    ctx.fillStyle =
+      c.color === 'white'
+        ? '#FFFDF8'
+        : c.color === 'black'
+          ? '#2B2D42'
+          : '#D95D39';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.color === 'white' ? '#1E2433' : '#E5A93B';
+    ctx.stroke();
+  });
+
+  // Striker
+  if (striker.visible) {
+    // Power ring + dotted aim arrow when pulling back
+    if (aimDrag) {
+      const len = Math.hypot(aimDrag.dx, aimDrag.dy);
+      if (len >= 4) {
+        const ringR = Math.min(46, STRIKER_R + len * 0.45);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(striker.x, striker.y, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(217, 93, 57, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        const tipX = striker.x - aimDrag.dx * 2.1;
+        const tipY = striker.y - aimDrag.dy * 2.1;
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = '#1D4E89';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(striker.x, striker.y);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#D95D39';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.beginPath();
+    ctx.arc(striker.x, striker.y, STRIKER_R, 0, Math.PI * 2);
+    ctx.fillStyle = '#E5A93B';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#1E2433';
+    ctx.stroke();
+  }
+}
 
 export function CarromDuelGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
@@ -32,31 +133,51 @@ export function CarromDuelGame(_props: GameComponentProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strikerX, setStrikerX] = useState(BOARD_SIZE / 2);
   const [dragVec, setDragVec] = useState<{ dx: number; dy: number } | null>(null);
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
+
+  const dragStartBoardRef = useRef<{ x: number; y: number } | null>(null);
   const dragVecRef = useRef<{ dx: number; dy: number } | null>(null);
   const strikerXRef = useRef(BOARD_SIZE / 2);
-  const [shotAnim, setShotAnim] = useState<{
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    startedAt: number;
-  } | null>(null);
+  const simRafRef = useRef<number>(0);
+  const simActiveRef = useRef<boolean>(false);
 
-  const shootStriker = useCallback(
-    async (sx: number, vx: number, vy: number, actor?: Player) => {
-      const p = actor ?? room?.players?.[profile.id];
-      if (!p) return;
-      sound.playHockeyHit();
-      const sy = getBaselineY(gameState?.currentTurn ?? 0);
-      setShotAnim({ x: sx, y: sy, vx, vy, startedAt: performance.now() });
+  const toBoardPoint = useCallback((clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * BOARD_SIZE,
+      y: ((clientY - rect.top) / rect.height) * BOARD_SIZE,
+    };
+  }, []);
 
+  const commitSimulatedOutcome = useCallback(
+    async (
+      shooter: Player,
+      strikerStartX: number,
+      vx: number,
+      vy: number,
+      bodies: CarromBody[],
+      pocketed: Array<'white' | 'black' | 'queen'>,
+      strikerFouled: boolean
+    ) => {
       const nextRoom = await mutateRoomState<CarromGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'aim') return null;
-        if ((gs.rotationOrder ?? [])[gs.currentTurn] !== p.id) return null;
+        if ((gs.rotationOrder ?? [])[gs.currentTurn] !== shooter.id) return null;
 
-        const nextGs = simulateCarromShot(gs, p.id, p.name, sx, vx, vy);
+        const nextGs = finalizeCarromOutcome(
+          gs,
+          shooter.id,
+          shooter.name,
+          strikerStartX,
+          vx,
+          vy,
+          bodies,
+          pocketed,
+          strikerFouled
+        );
         const nextPlayers: Record<string, Player> = { ...curr.players };
 
         if (nextGs.phase === 'finished') {
@@ -83,41 +204,107 @@ export function CarromDuelGame(_props: GameComponentProps) {
         confetti({ particleCount: 85, spread: 70, origin: { y: 0.6 } });
       }
     },
-    [gameState?.currentTurn, mutateRoomState, profile.id, room?.players, sound]
+    [mutateRoomState, sound]
   );
 
-  // Brief rAF striker trail animation when a shot is fired
+  const shootStriker = useCallback(
+    async (sx: number, vx: number, vy: number, actor?: Player) => {
+      if (simActiveRef.current || !gameState || gameState.phase !== 'aim') return;
+      const p = actor ?? room?.players?.[profile.id];
+      if (!p) return;
+      if ((gameState.rotationOrder ?? [])[gameState.currentTurn] !== p.id) return;
+
+      simActiveRef.current = true;
+      setIsSimulating(true);
+      sound.playHockeyHit();
+
+      const bodies = createShotBodies(gameState, sx, vx, vy);
+      const pocketedAcc: Array<'white' | 'black' | 'queen'> = [];
+      let fouledAcc = false;
+      let steps = 0;
+      let lastPerf = performance.now();
+
+      const runFrame = (perfNow: number) => {
+        if (!simActiveRef.current) return;
+        const dt = Math.min(0.033, Math.max(0.008, (perfNow - lastPerf) / 1000));
+        lastPerf = perfNow;
+
+        const ev = stepCarromPhysics(bodies, dt);
+        steps += 1;
+        if (ev.pocketed.length > 0) {
+          pocketedAcc.push(...ev.pocketed);
+          sound.playCatchSuccess();
+        } else if (ev.hadCollision && steps % 4 === 1) {
+          sound.playPop();
+        }
+        if (ev.strikerFouled) {
+          fouledAcc = true;
+        }
+
+        const canvas = canvasRef.current;
+        const strikerBody = bodies.find((b) => b.kind === 'striker');
+        if (canvas && strikerBody) {
+          canvas.dataset.strikerX = strikerBody.x.toFixed(1);
+          canvas.dataset.strikerY = strikerBody.y.toFixed(1);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const dpr = window.devicePixelRatio || 1;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const coinBodies = bodies.filter((b) => b.kind === 'coin' && b.color) as Array<{
+              color: 'white' | 'black' | 'queen';
+              x: number;
+              y: number;
+              pocketed: boolean;
+            }>;
+            drawCarromBoardFrame(
+              ctx,
+              coinBodies,
+              { x: strikerBody.x, y: strikerBody.y, visible: !strikerBody.pocketed },
+              null
+            );
+          }
+        }
+
+        if (!ev.anyMoving || steps >= 260) {
+          simActiveRef.current = false;
+          setIsSimulating(false);
+          void commitSimulatedOutcome(p, sx, vx, vy, bodies, pocketedAcc, fouledAcc);
+          return;
+        }
+
+        simRafRef.current = window.requestAnimationFrame(runFrame);
+      };
+
+      simRafRef.current = window.requestAnimationFrame(runFrame);
+    },
+    [commitSimulatedOutcome, gameState, profile.id, room?.players, sound]
+  );
+
   useEffect(() => {
-    if (!shotAnim) return;
-    let raf = 0;
-    const step = () => {
-      if (performance.now() - shotAnim.startedAt >= 320) {
-        setShotAnim(null);
-        return;
-      }
-      raf = window.requestAnimationFrame(step);
+    return () => {
+      simActiveRef.current = false;
+      if (simRafRef.current) window.cancelAnimationFrame(simRafRef.current);
     };
-    raf = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(raf);
-  }, [shotAnim]);
+  }, []);
 
   // Practice Bot shot (executed by Host)
   useEffect(() => {
-    if (!isHost || !room || !gameState || gameState.phase !== 'aim') return;
-    const activeId = gameState.rotationOrder[gameState.currentTurn];
+    if (!isHost || !room || !gameState || gameState.phase !== 'aim' || isSimulating) return;
+    const activeId = (gameState.rotationOrder ?? [])[gameState.currentTurn];
     const bot = room.players[activeId];
     if (!bot?.isBot) return;
 
     const t = setTimeout(() => {
       const shot = pickCarromBotShot(gameState);
-      shootStriker(shot.strikerX, shot.vx, shot.vy, bot);
+      void shootStriker(shot.strikerX, shot.vx, shot.vy, bot);
     }, getBotThinkDelayMs(gameState.currentTurn));
 
     return () => clearTimeout(t);
-  }, [gameState, isHost, room, shootStriker]);
+  }, [gameState, isHost, isSimulating, room, shootStriker]);
 
-  // Draw Carrom Board onto Canvas
+  // Draw idle Carrom Board onto Canvas when not actively simulating
   useEffect(() => {
+    if (isSimulating) return;
     const canvas = canvasRef.current;
     if (!canvas || !gameState) return;
     const ctx = canvas.getContext('2d');
@@ -130,119 +317,21 @@ export function CarromDuelGame(_props: GameComponentProps) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Outer hardwood frame
-    ctx.fillStyle = '#6F451E';
-    ctx.fillRect(0, 0, BOARD_SIZE, BOARD_SIZE);
-
-    // Inner birch playing surface
-    ctx.fillStyle = '#F5ECD7';
-    ctx.fillRect(FRAME_PAD, FRAME_PAD, BOARD_SIZE - FRAME_PAD * 2, BOARD_SIZE - FRAME_PAD * 2);
-
-    // Baselines
-    ctx.strokeStyle = 'rgba(217, 93, 57, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(58, 44, BOARD_SIZE - 116, 20);
-    ctx.strokeRect(58, BOARD_SIZE - 64, BOARD_SIZE - 116, 20);
-
-    // Center star circle
-    ctx.strokeStyle = 'rgba(30, 36, 51, 0.35)';
-    ctx.beginPath();
-    ctx.arc(BOARD_SIZE / 2, BOARD_SIZE / 2, 42, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(BOARD_SIZE / 2, BOARD_SIZE / 2, 12, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 4 Corner Pockets
-    POCKETS.forEach((pk) => {
-      ctx.beginPath();
-      ctx.arc(pk.x, pk.y, POCKET_R, 0, Math.PI * 2);
-      ctx.fillStyle = '#1E2433';
-      ctx.fill();
-    });
-
-    // Coins
-    (gameState.coins ?? []).forEach((c) => {
-      if (c.pocketed) return;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, COIN_R, 0, Math.PI * 2);
-      ctx.fillStyle =
-        c.color === 'white'
-          ? '#FFFDF8'
-          : c.color === 'black'
-            ? '#2B2D42'
-            : '#D95D39';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = c.color === 'white' ? '#1E2433' : '#E5A93B';
-      ctx.stroke();
-    });
-
-    // Animated Striker Shot Streak
-    if (shotAnim) {
-      const t = Math.min(1, (performance.now() - shotAnim.startedAt) / 320);
-      const distFactor = t * 0.34;
-      const ax = Math.max(FRAME_PAD + STRIKER_R, Math.min(BOARD_SIZE - FRAME_PAD - STRIKER_R, shotAnim.x + shotAnim.vx * distFactor));
-      const ay = Math.max(FRAME_PAD + STRIKER_R, Math.min(BOARD_SIZE - FRAME_PAD - STRIKER_R, shotAnim.y + shotAnim.vy * distFactor));
-      ctx.save();
-      ctx.strokeStyle = 'rgba(229, 169, 59, 0.55)';
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(shotAnim.x, shotAnim.y);
-      ctx.lineTo(ax, ay);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(ax, ay, STRIKER_R, 0, Math.PI * 2);
-      ctx.fillStyle = '#FACC15';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#1E2433';
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Striker on active baseline
     const activeId = (gameState.rotationOrder ?? [])[gameState.currentTurn];
     const isMyTurn = gameState.phase === 'aim' && activeId === profile.id;
     const sy = getBaselineY(gameState.currentTurn);
     const sx = isMyTurn ? strikerX : BOARD_SIZE / 2;
 
-    if (gameState.phase === 'aim') {
-      ctx.beginPath();
-      ctx.arc(sx, sy, STRIKER_R, 0, Math.PI * 2);
-      ctx.fillStyle = '#E5A93B';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#1E2433';
-      ctx.stroke();
+    canvas.dataset.strikerX = sx.toFixed(1);
+    canvas.dataset.strikerY = sy.toFixed(1);
 
-      // Dotted trajectory guide when pulling back
-      if (isMyTurn && dragVec) {
-        const len = Math.hypot(dragVec.dx, dragVec.dy);
-        if (len >= 5) {
-          const tipX = sx - dragVec.dx * 1.9;
-          const tipY = sy - dragVec.dy * 1.9;
-          ctx.save();
-          ctx.setLineDash([6, 5]);
-          ctx.strokeStyle = '#1D4E89';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(tipX, tipY);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
-          ctx.fillStyle = '#D95D39';
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-    }
-  }, [dragVec, gameState, profile.id, shotAnim, strikerX]);
+    drawCarromBoardFrame(
+      ctx,
+      gameState.coins ?? [],
+      { x: sx, y: sy, visible: gameState.phase === 'aim' },
+      isMyTurn ? dragVec : null
+    );
+  }, [dragVec, gameState, isSimulating, profile.id, strikerX]);
 
   const handleNextMatch = useCallback(
     async (rotateSpectators: boolean) => {
@@ -283,40 +372,41 @@ export function CarromDuelGame(_props: GameComponentProps) {
   }, [mutateRoomState, sound]);
 
   const finishDrag = useCallback(() => {
-    if (!dragStartRef.current) return;
+    if (!dragStartBoardRef.current) return;
     const vec = dragVecRef.current;
-    dragStartRef.current = null;
+    dragStartBoardRef.current = null;
     dragVecRef.current = null;
     setDragVec(null);
     if (!vec) return;
     const mag = Math.hypot(vec.dx, vec.dy);
     if (mag < 5) return;
-    const power = Math.min(780, Math.max(260, mag * 8.5));
+    const power = Math.min(820, Math.max(280, mag * 9.5));
     const vx = (-vec.dx / mag) * power;
     const vy = (-vec.dy / mag) * power;
     void shootStriker(strikerXRef.current, vx, vy);
   }, [shootStriker]);
 
-  // Attach window-level pointer/touch release listeners so dragging outside canvas edge always fires
+  // Attach window-level pointer/touch listeners in board coordinate space so mobile & edge drags always release cleanly
   useEffect(() => {
-    const handleWindowMove = (e: PointerEvent) => {
-      if (!dragStartRef.current) return;
+    const updateFromClient = (clientX: number, clientY: number) => {
+      if (!dragStartBoardRef.current) return;
+      const pt = toBoardPoint(clientX, clientY);
+      if (!pt) return;
       const vec = {
-        dx: e.clientX - dragStartRef.current.x,
-        dy: e.clientY - dragStartRef.current.y,
+        dx: pt.x - dragStartBoardRef.current.x,
+        dy: pt.y - dragStartBoardRef.current.y,
       };
       dragVecRef.current = vec;
       setDragVec(vec);
     };
+
+    const handleWindowMove = (e: PointerEvent) => {
+      updateFromClient(e.clientX, e.clientY);
+    };
     const handleWindowTouchMove = (e: TouchEvent) => {
-      if (!dragStartRef.current || e.touches.length === 0) return;
-      const touch = e.touches[0];
-      const vec = {
-        dx: touch.clientX - dragStartRef.current.x,
-        dy: touch.clientY - dragStartRef.current.y,
-      };
-      dragVecRef.current = vec;
-      setDragVec(vec);
+      if (!dragStartBoardRef.current || e.touches.length === 0) return;
+      if (e.cancelable) e.preventDefault();
+      updateFromClient(e.touches[0].clientX, e.touches[0].clientY);
     };
     const handleWindowEnd = () => {
       finishDrag();
@@ -325,7 +415,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
     window.addEventListener('pointermove', handleWindowMove);
     window.addEventListener('pointerup', handleWindowEnd);
     window.addEventListener('pointercancel', handleWindowEnd);
-    window.addEventListener('touchmove', handleWindowTouchMove, { passive: true });
+    window.addEventListener('touchmove', handleWindowTouchMove, { passive: false });
     window.addEventListener('touchend', handleWindowEnd);
     window.addEventListener('touchcancel', handleWindowEnd);
     return () => {
@@ -336,7 +426,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
       window.removeEventListener('touchend', handleWindowEnd);
       window.removeEventListener('touchcancel', handleWindowEnd);
     };
-  }, [finishDrag]);
+  }, [finishDrag, toBoardPoint]);
 
   if (!room || !gameState) return null;
 
@@ -344,7 +434,16 @@ export function CarromDuelGame(_props: GameComponentProps) {
   const p1 = room.players[p1Id];
   const p2 = room.players[p2Id];
   const activeId = gameState.rotationOrder[gameState.currentTurn];
-  const isMyTurn = gameState.phase === 'aim' && activeId === profile.id;
+  const isMyTurn = !isSimulating && gameState.phase === 'aim' && activeId === profile.id;
+
+  const beginDragAtClient = (clientX: number, clientY: number) => {
+    if (!isMyTurn || dragStartBoardRef.current) return;
+    const pt = toBoardPoint(clientX, clientY);
+    if (!pt) return;
+    dragStartBoardRef.current = pt;
+    dragVecRef.current = { dx: 0, dy: 0 };
+    setDragVec({ dx: 0, dy: 0 });
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!isMyTurn) return;
@@ -353,16 +452,21 @@ export function CarromDuelGame(_props: GameComponentProps) {
     } catch {
       // Fallback handled by window listeners
     }
-    dragStartRef.current = { x: e.clientX, y: e.clientY };
-    dragVecRef.current = { dx: 0, dy: 0 };
-    setDragVec({ dx: 0, dy: 0 });
+    beginDragAtClient(e.clientX, e.clientY);
+  };
+
+  const onTouchStart = (e: ReactTouchEvent<HTMLCanvasElement>) => {
+    if (!isMyTurn || e.touches.length === 0) return;
+    beginDragAtClient(e.touches[0].clientX, e.touches[0].clientY);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!dragStartRef.current || !isMyTurn) return;
+    if (!dragStartBoardRef.current || !isMyTurn) return;
+    const pt = toBoardPoint(e.clientX, e.clientY);
+    if (!pt) return;
     const vec = {
-      dx: e.clientX - dragStartRef.current.x,
-      dy: e.clientY - dragStartRef.current.y,
+      dx: pt.x - dragStartBoardRef.current.x,
+      dy: pt.y - dragStartBoardRef.current.y,
     };
     dragVecRef.current = vec;
     setDragVec(vec);
@@ -444,9 +548,11 @@ export function CarromDuelGame(_props: GameComponentProps) {
             <canvas
               ref={canvasRef}
               onPointerDown={onPointerDown}
+              onTouchStart={onTouchStart}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              style={{ touchAction: 'none', userSelect: 'none' }}
               className={`aspect-square w-full touch-none select-none ${
                 isMyTurn ? 'cursor-crosshair' : 'cursor-default'
               }`}

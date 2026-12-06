@@ -78,6 +78,8 @@ import { OruCardGame } from '../games/oru-card/OruCardGame';
 import { OruSetupSlot } from '../games/oru-card/OruSetupSlot';
 import { PallankuzhiGame } from '../games/pallankuzhi/PallankuzhiGame';
 import { PallankuzhiSetupSlot } from '../games/pallankuzhi/PallankuzhiSetupSlot';
+import { PambumKoniyumGame } from '../games/pambum-koniyum/PambumKoniyumGame';
+import { PambumKoniyumSetupSlot } from '../games/pambum-koniyum/PambumKoniyumSetupSlot';
 import { QuizClashGame } from '../games/quiz-clash/QuizClashGame';
 import { QuizSetupSlot } from '../games/quiz-clash/QuizSetupSlot';
 import { SnakeBattleGame } from '../games/snake-battle/SnakeBattleGame';
@@ -1071,6 +1073,25 @@ const RAW_GAMES_REGISTRY: RawGameDefinition[] = [
     status: 'live',
     setupComponent: TowerStackerSetupSlot,
     component: TowerStackerGame,
+  },
+  {
+    id: 'pambum-koniyum',
+    title: 'Pambum Koniyum',
+    malayalamTitle: 'പാമ്പും കോണിയും',
+    manglishTagline: 'Classic 1–100 Snakes & Ladders — climb wooden ladders & dodge slippery snakes!',
+    description:
+      'Nostalgic 1–100 zig-zag Kerala Snakes & Ladders for 2 to 8 players! Roll 6 for a bonus turn (3 sixes forfeit), climb ladders, avoid snakes, and land on 100 first.',
+    category: 'Nostalgia',
+    tags: ['Nostalgia', 'Party'],
+    minPlayers: 2,
+    maxPlayers: 8,
+    estimatedMinutes: '4–8 min',
+    icon: '🐍',
+    accentColor: '#2E6F40',
+    badgeBg: '#E8F3EB',
+    status: 'live',
+    setupComponent: PambumKoniyumSetupSlot,
+    component: PambumKoniyumGame,
   },
 ];
 

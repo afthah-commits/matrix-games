@@ -7,6 +7,16 @@ import { chromium } from 'playwright-core';
 const PORT = 4179;
 const BASE_URL = `http://localhost:${PORT}`;
 
+const ALLOWED_MALABAR_BOTS = new Set([
+  'രമേശ്', 'സുധീഷ്', 'ബാവ', 'അബൂബക്കർ', 'സുലൈമാൻ', 'കുഞ്ഞിമാൻ', 'മെയ്തുട്ടി', 'കുന്നാപ്പൂ', 'കുഞ്ഞാപ്പു', 'മമ്മുട്ടി',
+  'ചെറിയാപ്പു', 'ഹംസ', 'കോയ', 'മുത്തു', 'കണാരൻ', 'ശങ്കരൻ', 'വേലായുധൻ', 'ചാത്തു', 'കേളു', 'കുഞ്ഞിരാമൻ',
+  'വാസു', 'കുട്ടൻ', 'നാണു', 'പപ്പൻ', 'തങ്കപ്പൻ', 'പൊക്കൻ', 'കറപ്പൻ', 'മാമു', 'ഉമ്മർ', 'സൈതലവി',
+  'മൊയ്തീൻ', 'ആലി', 'ബീരാൻ', 'കാദർ', 'ഹസ്സൻ', 'മരക്കാർ', 'കുഞ്ഞാലൻ', 'പാത്തു', 'ബീയ്യാത്തുമ്മ', 'ഖദീജ',
+  'ആമിന', 'കുഞ്ഞിപ്പാത്തു', 'ശാരദ', 'ജാനകി', 'കല്യാണി', 'ചീരു', 'മാധവി', 'ദേവകി', 'കുഞ്ഞിമാളു', 'സുബൈദ',
+]);
+
+const BANNED_OLD_BOT_REGEX = /\b(Appu|Ammu|Unni|Meera|Rahul|Karthik|Robo Kuttan|Botachu|Matrix AI|Chaya Bot|Chenda AI|Kallu Bot|Balan Bot|Bot 1)\b/;
+
 function findChromeExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
@@ -92,10 +102,11 @@ async function interactWithActiveGame(page, gameId) {
     const tossBtn = page.getByRole('button', { name: /Toss Chits & Start Match/i });
     await tossBtn.click();
 
-    // 2. Claim a chit and assert role reveal works cleanly
-    const chitBtn = page.locator('[data-chit-index]').first();
+    // 2. Claim an unclaimed chit and assert role reveal works cleanly
+    const chitBtn = page.locator('[data-chit-index]:not([disabled])').first();
     await chitBtn.waitFor({ state: 'visible', timeout: 5000 });
-    await chitBtn.click();
+    await page.waitForTimeout(350);
+    await chitBtn.click({ force: true });
     await page.waitForTimeout(450);
     const body = await page.evaluate(() => document.body.innerText);
     assert.ok(
@@ -331,20 +342,65 @@ async function interactWithActiveGame(page, gameId) {
     return;
   }
 
+  if (gameId === 'pambum-koniyum') {
+    const tilesCount = await page.locator('[data-tile-index]').count();
+    assert.equal(tilesCount, 100, `Expected 100 board tiles in Pambum Koniyum, got ${tilesCount}`);
+    const initialPos = Number(
+      await page.locator('[data-pambum-pos]').first().getAttribute('data-pambum-pos')
+    );
+    assert.equal(initialPos, 1, `Expected player to start on tile 1, got ${initialPos}`);
+    const rollBtn = page.locator('[data-testid="pambum-roll-btn"]');
+    await rollBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await rollBtn.click();
+    await page.waitForTimeout(700);
+    const roomAfter = await readCurrentRoomState(page);
+    const gsAfter = roomAfter?.gameState;
+    assert.ok((gsAfter?.rollSeq ?? 0) >= 1, 'Expected Pambum Koniyum rollSeq to increment');
+    const positions = Object.values(gsAfter?.positions || {}).map(Number);
+    assert.ok(
+      positions.some((pos) => pos > 1),
+      `Expected player board position to advance past tile 1, got ${JSON.stringify(gsAfter?.positions)}`
+    );
+    return;
+  }
+
   if (gameId === 'carrom-duel') {
     const canvas = page.locator('canvas').first();
     const box = await canvas.boundingBox();
     assert.ok(box && box.width > 100, 'Carrom canvas missing');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 45);
+    const initialPos = await canvas.evaluate((el) => ({
+      x: Number(el.dataset.strikerX || 180),
+      y: Number(el.dataset.strikerY || 306),
+    }));
+    const startX = box.x + box.width * 0.5;
+    const startY = box.y + box.height * 0.85;
+    await page.mouse.move(startX, startY);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 - 18, box.y + box.height + 30, { steps: 6 });
+    await page.mouse.move(startX - 20, startY + 55, { steps: 6 });
     await page.mouse.up();
-    await page.waitForTimeout(600);
+    // Verify real requestAnimationFrame striker motion across the board right after release
+    await page.waitForTimeout(160);
+    const midPos = await canvas.evaluate((el) => ({
+      x: Number(el.dataset.strikerX || 180),
+      y: Number(el.dataset.strikerY || 306),
+    }));
+    assert.ok(
+      midPos.y < initialPos.y - 10 || Math.abs(midPos.x - initialPos.x) > 5,
+      `Expected Carrom striker to visibly move after drag release (before=${JSON.stringify(initialPos)}, mid=${JSON.stringify(midPos)})`
+    );
+    await page.waitForFunction(() => {
+      const m = window.location.pathname.match(/\/room\/([A-Z0-9]+)/i);
+      if (!m) return false;
+      const raw = localStorage.getItem(`matrixgames_room_${m[1].toUpperCase()}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return (parsed?.gameState?.shotSeq ?? 0) >= 1;
+    }, { timeout: 5000 });
     const roomAfter = await readCurrentRoomState(page);
     assert.notEqual(
       JSON.stringify(roomAfter?.gameState ?? null),
       stateBeforeStr,
-      'Expected Carrom Duel striker drag-release to mutate board/turn state'
+      'Expected Carrom Duel striker physics shot to commit updated board/turn state'
     );
     return;
   }
@@ -395,7 +451,7 @@ async function interactWithActiveGame(page, gameId) {
 
 async function run() {
   const liveGameIds = extractLiveGameIds();
-  assert.equal(liveGameIds.length, 50, `Expected 50 live games, found ${liveGameIds.length}`);
+  assert.equal(liveGameIds.length, 51, `Expected 51 live games, found ${liveGameIds.length}`);
   console.log(`Discovered ${liveGameIds.length} live games in gamesRegistry.ts`);
 
   const viteBin = path.resolve('node_modules/vite/bin/vite.js');
@@ -455,7 +511,7 @@ async function run() {
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-game-id]');
     const renderedCards = await page.locator('[data-game-id]').count();
-    assert.equal(renderedCards, 50, `Expected 50 rendered GameCards, got ${renderedCards}`);
+    assert.equal(renderedCards, 51, `Expected 51 rendered GameCards, got ${renderedCards}`);
 
     // Verify no inline PublicRoomsBoard on home screen & cards start immediately near top
     assert.equal(await page.locator('#public-rooms-board').count(), 0, 'PublicRoomsBoard should be in modal, not inline');
@@ -516,7 +572,21 @@ async function run() {
         // Run real interactive gameplay check
         await interactWithActiveGame(page, gameId);
 
+        // Verify all spawned bots strictly belong to the 50 Kerala Malabar pool and no legacy bot names appear
+        const currentRoomCheck = await readCurrentRoomState(page);
+        const roomBots = Object.values(currentRoomCheck?.players || {}).filter((p) => p.isBot);
+        for (const bot of roomBots) {
+          assert.ok(
+            ALLOWED_MALABAR_BOTS.has(bot.name),
+            `Unexpected non-Malabar bot name "${bot.name}" in ${gameId}`
+          );
+        }
+
         const bodyText = await page.evaluate(() => document.body.innerText.trim());
+        assert.ok(
+          !BANNED_OLD_BOT_REGEX.test(bodyText),
+          `Found legacy bot name in DOM of ${gameId}`
+        );
         assert.ok(bodyText.length > 40, `Empty/white-screen UI for ${gameId}`);
         assert.ok(
           !bodyText.includes('Oops! This round hit a snag') &&
@@ -553,10 +623,10 @@ async function run() {
           );
         }
 
-        console.log(`[${String(i + 1).padStart(2, '0')}/50] PASS ${gameId}`);
+        console.log(`[${String(i + 1).padStart(2, '0')}/51] PASS ${gameId}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error(`[${String(i + 1).padStart(2, '0')}/50] FAIL ${gameId}: ${msg}`);
+        console.error(`[${String(i + 1).padStart(2, '0')}/51] FAIL ${gameId}: ${msg}`);
         failedGames.push({ gameId, msg });
         await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' }).catch(() => {});
       }
@@ -570,7 +640,7 @@ async function run() {
       );
     }
 
-    console.log('\nALL 50 GAMES PASSED INTERACTIVE CHROME E2E TEST (0 ERRORS)!');
+    console.log('\nALL 51 GAMES PASSED INTERACTIVE CHROME E2E TEST (0 ERRORS)!');
   } catch (err) {
     console.error('Interactive E2E test failed:', err);
     if (serverLogs) {

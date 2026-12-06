@@ -78,12 +78,12 @@ class SyncEngine {
           code: 'KRL24',
           visibility: 'public',
           roomTitle: 'Chayakkada Squad ☕',
-          hostId: 'bot_sim_appu',
+          hostId: 'bot_sim_bava',
           gameId: 'kallanum-policeum',
           status: 'lobby',
           players: {
-            bot_sim_appu: {
-              id: 'bot_sim_appu',
+            bot_sim_bava: {
+              id: 'bot_sim_bava',
               name: 'ബാവ',
               avatar: 'chaya',
               isHost: true,
@@ -93,8 +93,8 @@ class SyncEngine {
               connected: true,
               joinedAt: now - 30000,
             },
-            bot_sim_meera: {
-              id: 'bot_sim_meera',
+            bot_sim_pathu: {
+              id: 'bot_sim_pathu',
               name: 'പാത്തു',
               avatar: 'crown',
               isHost: false,
@@ -104,8 +104,8 @@ class SyncEngine {
               connected: true,
               joinedAt: now - 20000,
             },
-            bot_sim_unni: {
-              id: 'bot_sim_unni',
+            bot_sim_moideen: {
+              id: 'bot_sim_moideen',
               name: 'മൊയ്തീൻ',
               avatar: 'coconut',
               isHost: false,
@@ -137,12 +137,12 @@ class SyncEngine {
           code: 'CHY99',
           visibility: 'public',
           roomTitle: 'Last Bench Oru Card! 🃏',
-          hostId: 'bot_sim_sura',
+          hostId: 'bot_sim_hamsa',
           gameId: 'oru-card',
           status: 'lobby',
           players: {
-            bot_sim_sura: {
-              id: 'bot_sim_sura',
+            bot_sim_hamsa: {
+              id: 'bot_sim_hamsa',
               name: 'ഹംസ',
               avatar: 'detective',
               isHost: true,
@@ -152,8 +152,8 @@ class SyncEngine {
               connected: true,
               joinedAt: now - 40000,
             },
-            bot_sim_ammu: {
-              id: 'bot_sim_ammu',
+            bot_sim_sharada: {
+              id: 'bot_sim_sharada',
               name: 'ശാരദ',
               avatar: 'boat',
               isHost: false,
@@ -185,12 +185,12 @@ class SyncEngine {
           code: 'TVM45',
           visibility: 'public',
           roomTitle: 'Onam Quiz Champions ⚡',
-          hostId: 'bot_sim_kichu',
+          hostId: 'bot_sim_kunjiraman',
           gameId: 'quiz-clash',
           status: 'lobby',
           players: {
-            bot_sim_kichu: {
-              id: 'bot_sim_kichu',
+            bot_sim_kunjiraman: {
+              id: 'bot_sim_kunjiraman',
               name: 'കുഞ്ഞിരാമൻ',
               avatar: 'pencil',
               isHost: true,
@@ -200,8 +200,8 @@ class SyncEngine {
               connected: true,
               joinedAt: now - 50000,
             },
-            bot_sim_maya: {
-              id: 'bot_sim_maya',
+            bot_sim_subaida: {
+              id: 'bot_sim_subaida',
               name: 'സുബൈദ',
               avatar: 'elephant',
               isHost: false,
@@ -211,8 +211,8 @@ class SyncEngine {
               connected: true,
               joinedAt: now - 35000,
             },
-            bot_sim_balan: {
-              id: 'bot_sim_balan',
+            bot_sim_kanaran: {
+              id: 'bot_sim_kanaran',
               name: 'കണാരൻ',
               avatar: 'schoolbag',
               isHost: false,
@@ -235,12 +235,12 @@ class SyncEngine {
           visibility: 'public',
           roomTitle: '1v1 Carrom Clash 🎯',
           maxPlayers: 2,
-          hostId: 'bot_sim_robo',
+          hostId: 'bot_sim_sulaiman',
           gameId: 'carrom-duel',
           status: 'lobby',
           players: {
-            bot_sim_robo: {
-              id: 'bot_sim_robo',
+            bot_sim_sulaiman: {
+              id: 'bot_sim_sulaiman',
               name: 'സുലൈമാൻ',
               avatar: 'chaya',
               isHost: true,

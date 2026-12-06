@@ -87,17 +87,121 @@ export interface CarromBody {
   pocketed: boolean;
 }
 
-export function simulateCarromShot(
+export interface CarromStepEvents {
+  pocketed: Array<'white' | 'black' | 'queen'>;
+  strikerFouled: boolean;
+  anyMoving: boolean;
+  hadCollision: boolean;
+}
+
+/**
+ * Advances all Carrom bodies (coins + striker) by `dt` seconds with friction,
+ * cushion bounces, pocket detection, and elastic circle-circle collisions.
+ */
+export function stepCarromPhysics(bodies: CarromBody[], dt: number): CarromStepEvents {
+  let anyMoving = false;
+  let strikerFouled = false;
+  let hadCollision = false;
+  const pocketed: Array<'white' | 'black' | 'queen'> = [];
+  const damping = Math.pow(0.964, dt * 60);
+
+  for (const b of bodies) {
+    if (b.pocketed) continue;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.vx *= damping;
+    b.vy *= damping;
+
+    if (Math.hypot(b.vx, b.vy) < 12) {
+      b.vx = 0;
+      b.vy = 0;
+    } else {
+      anyMoving = true;
+    }
+
+    // Cushion bounce
+    if (b.x - b.r < FRAME_PAD) {
+      b.x = FRAME_PAD + b.r;
+      b.vx = Math.abs(b.vx) * 0.85;
+      hadCollision = true;
+    } else if (b.x + b.r > BOARD_SIZE - FRAME_PAD) {
+      b.x = BOARD_SIZE - FRAME_PAD - b.r;
+      b.vx = -Math.abs(b.vx) * 0.85;
+      hadCollision = true;
+    }
+    if (b.y - b.r < FRAME_PAD) {
+      b.y = FRAME_PAD + b.r;
+      b.vy = Math.abs(b.vy) * 0.85;
+      hadCollision = true;
+    } else if (b.y + b.r > BOARD_SIZE - FRAME_PAD) {
+      b.y = BOARD_SIZE - FRAME_PAD - b.r;
+      b.vy = -Math.abs(b.vy) * 0.85;
+      hadCollision = true;
+    }
+
+    // Pocket detection
+    for (const pk of POCKETS) {
+      if (Math.hypot(b.x - pk.x, b.y - pk.y) < POCKET_R) {
+        b.pocketed = true;
+        b.vx = 0;
+        b.vy = 0;
+        if (b.kind === 'striker') {
+          strikerFouled = true;
+        } else if (b.color) {
+          pocketed.push(b.color);
+        }
+        break;
+      }
+    }
+  }
+
+  // Elastic circle-circle collisions
+  for (let i = 0; i < bodies.length; i += 1) {
+    const a = bodies[i];
+    if (a.pocketed) continue;
+    for (let j = i + 1; j < bodies.length; j += 1) {
+      const b = bodies[j];
+      if (b.pocketed) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = a.r + b.r;
+      if (dist < minDist && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = minDist - dist;
+        a.x -= nx * overlap * 0.5;
+        a.y -= ny * overlap * 0.5;
+        b.x += nx * overlap * 0.5;
+        b.y += ny * overlap * 0.5;
+
+        const rvx = b.vx - a.vx;
+        const rvy = b.vy - a.vy;
+        const velAlongNormal = rvx * nx + rvy * ny;
+        if (velAlongNormal < 0) {
+          hadCollision = true;
+          const impulse = -(1 + 0.88) * velAlongNormal * 0.5;
+          a.vx -= impulse * nx;
+          a.vy -= impulse * ny;
+          b.vx += impulse * nx;
+          b.vy += impulse * ny;
+        }
+      }
+    }
+  }
+
+  return { pocketed, strikerFouled, anyMoving, hadCollision };
+}
+
+export function createShotBodies(
   state: CarromGameState,
-  shooterId: string,
-  shooterName: string,
   strikerX: number,
   vx: number,
   vy: number
-): CarromGameState {
+): CarromBody[] {
   const strikerY = getBaselineY(state.currentTurn);
-  const bodies: CarromBody[] = [
-    ...state.coins
+  return [
+    ...(state.coins ?? [])
       .filter((c) => !c.pocketed)
       .map((c) => ({
         id: c.id,
@@ -121,99 +225,21 @@ export function simulateCarromShot(
       pocketed: false,
     },
   ];
+}
 
-  const dt = 1 / 60;
-  const maxSteps = 260;
-  const pocketedThisShot: Array<'white' | 'black' | 'queen'> = [];
-  let strikerFouled = false;
-
-  for (let step = 0; step < maxSteps; step += 1) {
-    let anyMoving = false;
-
-    for (const b of bodies) {
-      if (b.pocketed) continue;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.vx *= 0.978;
-      b.vy *= 0.978;
-      if (Math.hypot(b.vx, b.vy) < 4) {
-        b.vx = 0;
-        b.vy = 0;
-      } else {
-        anyMoving = true;
-      }
-
-      // Cushion bounce
-      if (b.x - b.r < FRAME_PAD) {
-        b.x = FRAME_PAD + b.r;
-        b.vx = Math.abs(b.vx) * 0.85;
-      } else if (b.x + b.r > BOARD_SIZE - FRAME_PAD) {
-        b.x = BOARD_SIZE - FRAME_PAD - b.r;
-        b.vx = -Math.abs(b.vx) * 0.85;
-      }
-      if (b.y - b.r < FRAME_PAD) {
-        b.y = FRAME_PAD + b.r;
-        b.vy = Math.abs(b.vy) * 0.85;
-      } else if (b.y + b.r > BOARD_SIZE - FRAME_PAD) {
-        b.y = BOARD_SIZE - FRAME_PAD - b.r;
-        b.vy = -Math.abs(b.vy) * 0.85;
-      }
-
-      // Pocket detection
-      for (const pk of POCKETS) {
-        if (Math.hypot(b.x - pk.x, b.y - pk.y) < POCKET_R) {
-          b.pocketed = true;
-          b.vx = 0;
-          b.vy = 0;
-          if (b.kind === 'striker') {
-            strikerFouled = true;
-          } else if (b.color) {
-            pocketedThisShot.push(b.color);
-          }
-          break;
-        }
-      }
-    }
-
-    // Circle-circle elastic collisions
-    for (let i = 0; i < bodies.length; i += 1) {
-      const a = bodies[i];
-      if (a.pocketed) continue;
-      for (let j = i + 1; j < bodies.length; j += 1) {
-        const b = bodies[j];
-        if (b.pocketed) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = a.r + b.r;
-        if (dist < minDist && dist > 0.001) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const overlap = minDist - dist;
-          a.x -= nx * overlap * 0.5;
-          a.y -= ny * overlap * 0.5;
-          b.x += nx * overlap * 0.5;
-          b.y += ny * overlap * 0.5;
-
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const velAlongNormal = rvx * nx + rvy * ny;
-          if (velAlongNormal < 0) {
-            const impulse = -(1 + 0.88) * velAlongNormal * 0.5;
-            a.vx -= impulse * nx;
-            a.vy -= impulse * ny;
-            b.vx += impulse * nx;
-            b.vy += impulse * ny;
-          }
-        }
-      }
-    }
-
-    if (!anyMoving) break;
-  }
-
-  // Merge updated coin positions back
-  const nextCoins = state.coins.map((orig) => {
+export function finalizeCarromOutcome(
+  state: CarromGameState,
+  shooterId: string,
+  shooterName: string,
+  strikerX: number,
+  vx: number,
+  vy: number,
+  bodies: CarromBody[],
+  pocketedThisShot: Array<'white' | 'black' | 'queen'>,
+  strikerFouled: boolean
+): CarromGameState {
+  const strikerY = getBaselineY(state.currentTurn);
+  const nextCoins = (state.coins ?? []).map((orig) => {
     const sim = bodies.find((b) => b.id === orig.id);
     if (!sim) return orig;
     return {
@@ -324,6 +350,40 @@ export function simulateCarromShot(
     },
     winnerId,
   };
+}
+
+export function simulateCarromShot(
+  state: CarromGameState,
+  shooterId: string,
+  shooterName: string,
+  strikerX: number,
+  vx: number,
+  vy: number
+): CarromGameState {
+  const bodies = createShotBodies(state, strikerX, vx, vy);
+  const dt = 1 / 60;
+  const maxSteps = 260;
+  const pocketedThisShot: Array<'white' | 'black' | 'queen'> = [];
+  let strikerFouled = false;
+
+  for (let step = 0; step < maxSteps; step += 1) {
+    const ev = stepCarromPhysics(bodies, dt);
+    if (ev.pocketed.length > 0) pocketedThisShot.push(...ev.pocketed);
+    if (ev.strikerFouled) strikerFouled = true;
+    if (!ev.anyMoving) break;
+  }
+
+  return finalizeCarromOutcome(
+    state,
+    shooterId,
+    shooterName,
+    strikerX,
+    vx,
+    vy,
+    bodies,
+    pocketedThisShot,
+    strikerFouled
+  );
 }
 
 export function pickCarromBotShot(state: CarromGameState): {

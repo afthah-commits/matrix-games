@@ -58,6 +58,8 @@ const KNOWN_ARRAY_FIELDS = [
   'usedWords',
   'turnOrder',
   'activePlayerIds',
+  'playerOrder',
+  'lastMovePath',
   'chainHistory',
   'chain',
   'boneyard',
@@ -161,6 +163,12 @@ export function normalizeGameState(gameId: string, rawState: unknown): unknown {
       gs.playerTeams = ensureRecord(gs.playerTeams);
       gs.tapsByPlayer = ensureRecord(gs.tapsByPlayer);
       gs.roundHistory = ensureArray(gs.roundHistory);
+      break;
+    }
+    case 'pambum-koniyum': {
+      gs.playerOrder = ensureArray(gs.playerOrder);
+      gs.lastMovePath = ensureArray(gs.lastMovePath);
+      gs.positions = ensureRecord(gs.positions);
       break;
     }
     case 'varayum-oohavum': {

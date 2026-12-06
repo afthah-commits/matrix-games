@@ -14,7 +14,7 @@ const MAX_RECENT_MEMORY = 35;
 /**
  * 50 nostalgic Kerala / Malabar village character names paired with thematic avatars.
  */
-export const KERALA_BOT_CHARACTERS: readonly BotCharacter[] = [
+export const MALABAR_BOT_NAMES: readonly BotCharacter[] = [
   { ml: 'രമേശ്', en: 'Ramesh', avatar: 'chaya' },
   { ml: 'സുധീഷ്', en: 'Sudheesh', avatar: 'coconut' },
   { ml: 'ബാവ', en: 'Bava', avatar: 'boat' },
@@ -67,6 +67,8 @@ export const KERALA_BOT_CHARACTERS: readonly BotCharacter[] = [
   { ml: 'സുബൈദ', en: 'Subaida', avatar: 'boat' },
 ] as const;
 
+export const KERALA_BOT_CHARACTERS = MALABAR_BOT_NAMES;
+
 /**
  * Unbiased Fisher-Yates shuffle returning a new shuffled array.
  */
@@ -102,7 +104,7 @@ function readRecentBotIndices(): number[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (n): n is number =>
-        typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < KERALA_BOT_CHARACTERS.length
+        typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < MALABAR_BOT_NAMES.length
     );
   } catch {
     return [];
@@ -141,8 +143,8 @@ export function pickRandomBotCharacters(
   const recentList = readRecentBotIndices();
   const recentSet = new Set(recentList);
 
-  const allIndices = KERALA_BOT_CHARACTERS.map((_, idx) => idx).filter((idx) => {
-    const ch = KERALA_BOT_CHARACTERS[idx];
+  const allIndices = MALABAR_BOT_NAMES.map((_, idx) => idx).filter((idx) => {
+    const ch = MALABAR_BOT_NAMES[idx];
     return !takenNames.has(ch.ml) && !takenNames.has(ch.en);
   });
 
@@ -156,7 +158,7 @@ export function pickRandomBotCharacters(
   for (let i = 0; i < count; i += 1) {
     if (i < orderedCandidates.length) {
       const idx = orderedCandidates[i];
-      const ch = KERALA_BOT_CHARACTERS[idx];
+      const ch = MALABAR_BOT_NAMES[idx];
       const name = activeLang === 'en' ? ch.en : ch.ml;
       takenNames.add(name);
       picked.push({ index: idx, name, avatar: ch.avatar });
@@ -166,8 +168,8 @@ export function pickRandomBotCharacters(
       nextRecent.push(idx);
     } else {
       // Fallback only if room ever asks for >50 bots at once
-      const fallbackIdx = i % KERALA_BOT_CHARACTERS.length;
-      const ch = KERALA_BOT_CHARACTERS[fallbackIdx];
+      const fallbackIdx = i % MALABAR_BOT_NAMES.length;
+      const ch = MALABAR_BOT_NAMES[fallbackIdx];
       const baseName = activeLang === 'en' ? ch.en : ch.ml;
       let suffix = 2;
       let uniqueName = `${baseName} ${suffix}`;
