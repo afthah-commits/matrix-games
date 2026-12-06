@@ -203,7 +203,7 @@ export function matchWordSelection(
     .join('|');
 
   return state.words.findIndex((wp) => {
-    if (wp.claimedBy !== null) return false;
+    if (wp.claimedBy) return false;
     const key = wp.cells.map((cell) => `${cell.r},${cell.c}`).join('|');
     return key === forward || key === reverse;
   });
@@ -217,7 +217,7 @@ export function claimWordByIndex(
 ): WordSearchGameState | null {
   if (state.phase !== 'playing') return null;
   const target = state.words[wordIdx];
-  if (!target || target.claimedBy !== null) return null;
+  if (!target || target.claimedBy) return null;
 
   const nextWords = state.words.map((wp, idx) =>
     idx === wordIdx ? { ...wp, claimedBy: playerId } : wp
@@ -226,7 +226,7 @@ export function claimWordByIndex(
     ...state.scores,
     [playerId]: (state.scores[playerId] ?? 0) + 10,
   };
-  const allClaimed = nextWords.every((wp) => wp.claimedBy !== null);
+  const allClaimed = nextWords.every((wp) => Boolean(wp.claimedBy));
 
   return {
     ...state,
@@ -240,7 +240,7 @@ export function claimWordByIndex(
 export function pickBotWordIndex(state: WordSearchGameState): number | null {
   const unclaimed = state.words
     .map((wp, idx) => ({ wp, idx }))
-    .filter((entry) => entry.wp.claimedBy === null);
+    .filter((entry) => !entry.wp.claimedBy);
   if (unclaimed.length === 0) return null;
   const pick = unclaimed[Math.floor(Math.random() * unclaimed.length)];
   return pick.idx;

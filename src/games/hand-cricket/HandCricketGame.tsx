@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -305,7 +306,7 @@ export function HandCricketGame(_props: GameComponentProps) {
     if (gameState.phase === 'toss-call' && room.players[gameState.tossCallerId]?.isBot) {
       const t = setTimeout(() => {
         handleTossCall(Math.random() < 0.5 ? 'odd' : 'even');
-      }, 900);
+      }, getBotThinkDelayMs(0));
       return () => clearTimeout(t);
     }
 
@@ -315,9 +316,10 @@ export function HandCricketGame(_props: GameComponentProps) {
         (id) => room.players[id]?.isBot && !gameState.tossPicks?.[id]
       );
       if (pendingBot) {
+        const botIdx = [p1, p2].indexOf(pendingBot);
         const t = setTimeout(() => {
           handleTossFinger(randomFinger(), pendingBot);
-        }, 700);
+        }, getBotThinkDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }
@@ -329,7 +331,7 @@ export function HandCricketGame(_props: GameComponentProps) {
     ) {
       const t = setTimeout(() => {
         handleTossDecision(Math.random() < 0.6 ? 'bat' : 'bowl');
-      }, 900);
+      }, getBotThinkDelayMs(0));
       return () => clearTimeout(t);
     }
 
@@ -338,9 +340,10 @@ export function HandCricketGame(_props: GameComponentProps) {
         (id) => room.players[id]?.isBot && !gameState.ballPicks?.[id]
       );
       if (pendingBot) {
+        const botIdx = [gameState.batterId, gameState.bowlerId].indexOf(pendingBot);
         const t = setTimeout(() => {
           handleBallFinger(randomFinger(), pendingBot);
-        }, 850);
+        }, getBotThinkDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }

@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -116,7 +117,7 @@ export function AnjamkalluGame(_props: GameComponentProps) {
     const t = setTimeout(() => {
       if (Math.random() < 0.72) handleSuccessCatch(bot);
       else handleMiss(bot);
-    }, 1050);
+    }, getBotThinkDelayMs(gameState.currentTurnIndex));
 
     return () => clearTimeout(t);
   }, [gameState, handleMiss, handleSuccessCatch, isHost, room]);

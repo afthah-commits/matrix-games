@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -101,7 +102,7 @@ export function MinesweeperGame(_props: GameComponentProps) {
     const t = setTimeout(() => {
       const idx = pickMinesweeperBotCell(gameState);
       if (idx !== null) handleReveal(idx, bot);
-    }, 750);
+    }, getBotThinkDelayMs(gameState.currentTurn));
     return () => clearTimeout(t);
   }, [gameState, handleReveal, isHost, room]);
 

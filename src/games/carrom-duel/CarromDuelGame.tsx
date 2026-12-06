@@ -8,6 +8,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { rotateQueueForNextMatch } from '../hand-cricket/engine';
 import {
   BOARD_SIZE,
@@ -32,6 +33,8 @@ export function CarromDuelGame(_props: GameComponentProps) {
   const [strikerX, setStrikerX] = useState(BOARD_SIZE / 2);
   const [dragVec, setDragVec] = useState<{ dx: number; dy: number } | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragVecRef = useRef<{ dx: number; dy: number } | null>(null);
+  const strikerXRef = useRef(BOARD_SIZE / 2);
 
   const shootStriker = useCallback(
     async (sx: number, vx: number, vy: number, actor?: Player) => {
@@ -84,7 +87,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
     const t = setTimeout(() => {
       const shot = pickCarromBotShot(gameState);
       shootStriker(shot.strikerX, shot.vx, shot.vy, bot);
-    }, 950);
+    }, getBotThinkDelayMs(gameState.currentTurn));
 
     return () => clearTimeout(t);
   }, [gameState, isHost, room, shootStriker]);
@@ -223,6 +226,62 @@ export function CarromDuelGame(_props: GameComponentProps) {
     }));
   }, [mutateRoomState, sound]);
 
+  const finishDrag = useCallback(() => {
+    if (!dragStartRef.current) return;
+    const vec = dragVecRef.current;
+    dragStartRef.current = null;
+    dragVecRef.current = null;
+    setDragVec(null);
+    if (!vec) return;
+    const mag = Math.hypot(vec.dx, vec.dy);
+    if (mag < 12) return;
+    const power = Math.min(720, mag * 6.5);
+    const vx = (-vec.dx / mag) * power;
+    const vy = (-vec.dy / mag) * power;
+    void shootStriker(strikerXRef.current, vx, vy);
+  }, [shootStriker]);
+
+  // Attach window-level pointer/touch release listeners so dragging outside canvas edge always fires
+  useEffect(() => {
+    const handleWindowMove = (e: PointerEvent) => {
+      if (!dragStartRef.current) return;
+      const vec = {
+        dx: e.clientX - dragStartRef.current.x,
+        dy: e.clientY - dragStartRef.current.y,
+      };
+      dragVecRef.current = vec;
+      setDragVec(vec);
+    };
+    const handleWindowTouchMove = (e: TouchEvent) => {
+      if (!dragStartRef.current || e.touches.length === 0) return;
+      const touch = e.touches[0];
+      const vec = {
+        dx: touch.clientX - dragStartRef.current.x,
+        dy: touch.clientY - dragStartRef.current.y,
+      };
+      dragVecRef.current = vec;
+      setDragVec(vec);
+    };
+    const handleWindowEnd = () => {
+      finishDrag();
+    };
+
+    window.addEventListener('pointermove', handleWindowMove);
+    window.addEventListener('pointerup', handleWindowEnd);
+    window.addEventListener('pointercancel', handleWindowEnd);
+    window.addEventListener('touchmove', handleWindowTouchMove, { passive: true });
+    window.addEventListener('touchend', handleWindowEnd);
+    window.addEventListener('touchcancel', handleWindowEnd);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowMove);
+      window.removeEventListener('pointerup', handleWindowEnd);
+      window.removeEventListener('pointercancel', handleWindowEnd);
+      window.removeEventListener('touchmove', handleWindowTouchMove);
+      window.removeEventListener('touchend', handleWindowEnd);
+      window.removeEventListener('touchcancel', handleWindowEnd);
+    };
+  }, [finishDrag]);
+
   if (!room || !gameState) return null;
 
   const [p1Id, p2Id, ...spectatorIds] = gameState.rotationOrder;
@@ -233,31 +292,29 @@ export function CarromDuelGame(_props: GameComponentProps) {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!isMyTurn) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback handled by window listeners
+    }
     dragStartRef.current = { x: e.clientX, y: e.clientY };
+    dragVecRef.current = { dx: 0, dy: 0 };
     setDragVec({ dx: 0, dy: 0 });
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!dragStartRef.current || !isMyTurn) return;
-    setDragVec({
+    const vec = {
       dx: e.clientX - dragStartRef.current.x,
       dy: e.clientY - dragStartRef.current.y,
-    });
+    };
+    dragVecRef.current = vec;
+    setDragVec(vec);
   };
 
   const onPointerUp = () => {
-    if (!dragStartRef.current || !isMyTurn) return;
-    const vec = dragVec;
-    dragStartRef.current = null;
-    setDragVec(null);
-    if (!vec) return;
-    const mag = Math.hypot(vec.dx, vec.dy);
-    if (mag < 12) return;
-    const power = Math.min(720, mag * 6.5);
-    const vx = (-vec.dx / mag) * power;
-    const vy = (-vec.dy / mag) * power;
-    shootStriker(strikerX, vx, vy);
+    if (!isMyTurn) return;
+    finishDrag();
   };
 
   return (
@@ -352,7 +409,11 @@ export function CarromDuelGame(_props: GameComponentProps) {
                   min={68}
                   max={BOARD_SIZE - 68}
                   value={strikerX}
-                  onChange={(e) => setStrikerX(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextX = Number(e.target.value);
+                    strikerXRef.current = nextX;
+                    setStrikerX(nextX);
+                  }}
                   className="h-10 w-full accent-[#D95D39]"
                 />
               </div>

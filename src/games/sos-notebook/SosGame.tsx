@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -113,7 +114,7 @@ export function SosGame(_props: GameComponentProps) {
       if (move) {
         handlePlace(move.r, move.c, move.letter, turnId);
       }
-    }, 650);
+    }, getBotThinkDelayMs(gameState.currentTurnIndex));
 
     return () => clearTimeout(timer);
   }, [gameState, handlePlace, isHost, room]);

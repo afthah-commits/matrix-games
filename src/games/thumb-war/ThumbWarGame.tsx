@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -130,7 +131,7 @@ export function ThumbWarGame(_props: GameComponentProps) {
         const bot = bots[Math.floor(Math.random() * bots.length)];
         if (Math.random() < 0.42) handleDodge(bot);
         else handleStrike(bot);
-      }, 950);
+      }, getBotThinkDelayMs(0));
       return () => clearTimeout(t);
     }
 

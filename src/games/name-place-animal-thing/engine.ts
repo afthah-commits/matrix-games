@@ -6,6 +6,7 @@ import type {
   NpatSettings,
   ScriptMode,
 } from './types';
+import { isInNpatDictionary } from './dictionary';
 import { ENGLISH_LETTERS, MALAYALAM_LETTERS, NPAT_CATEGORIES } from './wordBank';
 
 export function pickRandomLetter(scriptMode: ScriptMode, usedLetters: string[]): string {
@@ -47,18 +48,28 @@ export function createInitialNpatState(settings?: Partial<NpatSettings>): NpatGa
 export function isValidWordForLetter(
   rawWord: string,
   targetLetter: string,
-  scriptMode: ScriptMode
+  scriptMode: ScriptMode,
+  category?: NpatCategoryKey,
+  onlineValidated?: Record<string, boolean>
 ): boolean {
   const cleaned = rawWord.trim();
   if (cleaned.length < 2) return false;
 
   if (scriptMode === 'english') {
     const first = cleaned[0].toUpperCase();
-    return first === targetLetter.toUpperCase();
+    if (first !== targetLetter.toUpperCase()) return false;
+  } else if (!cleaned.startsWith(targetLetter)) {
+    return false;
   }
 
-  // Malayalam: base consonant/vowel character starts the syllable even when vowel signs follow
-  return cleaned.startsWith(targetLetter);
+  if (!category) return true;
+
+  const norm = normalizeWordKey(cleaned);
+  if (onlineValidated?.[`${category}:${norm}`]) {
+    return true;
+  }
+
+  return isInNpatDictionary(cleaned, targetLetter, category, scriptMode);
 }
 
 export function normalizeWordKey(rawWord: string): string {
@@ -67,9 +78,15 @@ export function normalizeWordKey(rawWord: string): string {
 
 export function computeNpatScores(
   state: NpatGameState,
-  players: Record<string, Player>
+  players: Record<string, Player> = {}
 ): NpatRoundOutcome {
-  const playerIds = Object.keys(players);
+  const safePlayers = players || {};
+  const safeSubmissions = state?.submissions || {};
+  const safeOverrides = state?.peerOverrides || {};
+  const safeOnline = state?.onlineValidated || {};
+  const scriptMode = state?.settings?.scriptMode ?? 'english';
+  const currentLetter = state?.currentLetter ?? 'A';
+  const playerIds = Object.keys(safePlayers);
   const cellScores: Record<string, Record<NpatCategoryKey, number>> = {};
   const awardedPoints: Record<string, number> = {};
 
@@ -82,21 +99,25 @@ export function computeNpatScores(
     const normalizedMap = new Map<string, string[]>();
 
     playerIds.forEach((pid) => {
-      const raw = state.submissions[pid]?.answers?.[key] ?? '';
+      const rawValue = safeSubmissions[pid]?.answers?.[key];
+      const raw = typeof rawValue === 'string' ? rawValue : '';
       const overrideKey = `${pid}:${key}`;
-      const override = state.peerOverrides?.[overrideKey];
+      const override = safeOverrides[overrideKey];
 
       const autoValid = isValidWordForLetter(
         raw,
-        state.currentLetter,
-        state.settings.scriptMode
+        currentLetter,
+        scriptMode,
+        key,
+        safeOnline
       );
       const isValid =
-        override !== undefined ? override && raw.trim().length > 0 : autoValid;
+        override !== undefined ? Boolean(override) && raw.trim().length > 0 : autoValid;
 
       if (!isValid) return;
 
       const norm = normalizeWordKey(raw);
+      if (!norm) return;
       const list = normalizedMap.get(norm) ?? [];
       list.push(pid);
       normalizedMap.set(norm, list);
@@ -105,15 +126,18 @@ export function computeNpatScores(
     normalizedMap.forEach((owners) => {
       const pts = owners.length === 1 ? 10 : 5;
       owners.forEach((pid) => {
+        if (!cellScores[pid]) {
+          cellScores[pid] = { name: 0, place: 0, animal: 0, thing: 0 };
+        }
         cellScores[pid][key] = pts;
-        awardedPoints[pid] += pts;
+        awardedPoints[pid] = (awardedPoints[pid] ?? 0) + pts;
       });
     });
   });
 
   return {
-    roundNumber: state.roundNumber,
-    letter: state.currentLetter,
+    roundNumber: state?.roundNumber ?? 1,
+    letter: currentLetter,
     awardedPoints,
     cellScores,
   };

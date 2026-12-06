@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -24,7 +25,23 @@ import { AVATAR_OPTIONS } from '../utils/avatars';
 import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
+const ROOM_SESSION_KEYS = [
+  'matrixgames_active_room_v1',
+  'matrixgames_last_room_v1',
+  'matrixgames_room_session',
+];
 const MAX_PLAYERS = 8;
+
+function clearSavedRoomSession() {
+  try {
+    ROOM_SESSION_KEYS.forEach((key) => {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+    });
+  } catch {
+    // Ignore storage issues
+  }
+}
 
 const BOT_POOL: Array<{ name: string; avatar: AvatarId }> = [
   { name: 'Robo Kuttan', avatar: 'coconut' },
@@ -114,6 +131,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const [activeCode, setActiveCode] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const roomUnsubRef = useRef<(() => void) | null>(null);
   const syncMode = syncEngine.getMode();
 
   const updateProfile = useCallback((name: string, avatar: AvatarId): PlayerProfile => {
@@ -135,16 +153,22 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   }, [profile.id]);
 
   useEffect(() => {
+    roomUnsubRef.current?.();
+    roomUnsubRef.current = null;
+
     if (!activeCode) {
       return;
     }
 
+    let active = true;
     const unsub = syncEngine.subscribeRoom(activeCode, (nextRoom) => {
+      if (!active) return;
       if (!nextRoom) {
         setRoom(null);
         return;
       }
       if (nextRoom.kickedIds?.includes(profile.id)) {
+        clearSavedRoomSession();
         setError('Host removed you from the room.');
         setActiveCode(null);
         setRoom(null);
@@ -152,9 +176,23 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       }
       setRoom(nextRoom);
     });
+    roomUnsubRef.current = unsub;
 
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+      if (roomUnsubRef.current === unsub) {
+        roomUnsubRef.current = null;
+      }
+    };
   }, [activeCode, profile.id]);
+
+  // Auto-dismiss room errors after 2.5s so toasts never linger
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 2500);
+    return () => clearTimeout(t);
+  }, [error]);
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -479,47 +517,58 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   );
 
   const leaveRoom = useCallback(async () => {
-    if (!activeCode) return;
-    const code = activeCode;
+    const code = activeCode ?? room?.code ?? null;
     const myId = profile.id;
 
-    await syncEngine.mutateRoom(code, (curr) => {
-      const nextPlayers = { ...(curr.players || {}) };
-      const leaving = nextPlayers[myId];
-      delete nextPlayers[myId];
-
-      const remaining = Object.values(nextPlayers).sort((a, b) => a.joinedAt - b.joinedAt);
-      let nextHostId = curr.hostId;
-      if (curr.hostId === myId && remaining.length > 0) {
-        const humanCandidate = remaining.find((p) => !p.isBot) ?? remaining[0];
-        nextHostId = humanCandidate.id;
-        nextPlayers[nextHostId] = { ...humanCandidate, isHost: true };
-      }
-
-      const chat = [...(curr.chat || [])];
-      if (leaving) {
-        chat.push({
-          id: createUid(),
-          playerId: 'system',
-          playerName: 'Matrix Games',
-          avatar: leaving.avatar,
-          text: `${leaving.name} left the table.`,
-          createdAt: Date.now(),
-          system: true,
-        });
-      }
-
-      return {
-        ...curr,
-        hostId: nextHostId,
-        players: nextPlayers,
-        chat: chat.slice(-40),
-      };
-    });
-
+    // Immediately unsubscribe, clear session keys, and clear local room state
+    // so late Firebase snapshots or stale storage can never pull the user back.
+    roomUnsubRef.current?.();
+    roomUnsubRef.current = null;
+    clearSavedRoomSession();
     setActiveCode(null);
     setRoom(null);
-  }, [activeCode, profile.id]);
+    setError(null);
+
+    if (!code) return;
+
+    try {
+      await syncEngine.mutateRoom(code, (curr) => {
+        const nextPlayers = { ...(curr.players || {}) };
+        const leaving = nextPlayers[myId];
+        delete nextPlayers[myId];
+
+        const remaining = Object.values(nextPlayers).sort((a, b) => a.joinedAt - b.joinedAt);
+        let nextHostId = curr.hostId;
+        if (curr.hostId === myId && remaining.length > 0) {
+          const humanCandidate = remaining.find((p) => !p.isBot) ?? remaining[0];
+          nextHostId = humanCandidate.id;
+          nextPlayers[nextHostId] = { ...humanCandidate, isHost: true };
+        }
+
+        const chat = [...(curr.chat || [])];
+        if (leaving) {
+          chat.push({
+            id: createUid(),
+            playerId: 'system',
+            playerName: 'Matrix Games',
+            avatar: leaving.avatar,
+            text: `${leaving.name} left the table.`,
+            createdAt: Date.now(),
+            system: true,
+          });
+        }
+
+        return {
+          ...curr,
+          hostId: nextHostId,
+          players: nextPlayers,
+          chat: chat.slice(-40),
+        };
+      });
+    } catch {
+      // Room state already cleared locally; ignore transient network failure
+    }
+  }, [activeCode, profile.id, room?.code]);
 
   const kickPlayer = useCallback(
     async (playerId: string) => {

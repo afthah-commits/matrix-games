@@ -29,7 +29,7 @@ export function MemoryGrid({
     <div className="wooden-desk mx-auto w-full max-w-[520px] rounded-3xl border-2 border-[#1E2433] p-3 sm:p-4">
       <div className={`grid ${colsClass}`}>
         {cards.map((card) => {
-          const isMatched = card.matchedBy !== null;
+          const isMatched = Boolean(card.matchedBy);
           const isFaceUp =
             showAll || isMatched || flippedIndices.includes(card.index);
 

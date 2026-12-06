@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -178,12 +179,13 @@ export function RpsRoyaleGame(_props: GameComponentProps) {
   }, [gameState, playerMap]);
 
   useEffect(() => {
-    if (!isHost || phase !== 'picking' || !pendingBotId) return;
+    if (!isHost || phase !== 'picking' || !pendingBotId || !gameState) return;
+    const botIdx = Math.max(0, getAlivePlayerIds(gameState).indexOf(pendingBotId));
     const timer = window.setTimeout(() => {
       void submitChoice(randomRpsSign(), pendingBotId);
-    }, 650);
+    }, getBotThinkDelayMs(botIdx));
     return () => window.clearTimeout(timer);
-  }, [isHost, phase, pendingBotId, submitChoice]);
+  }, [gameState, isHost, phase, pendingBotId, submitChoice]);
 
   const handlePlayAgain = async () => {
     if (!isHost) return;

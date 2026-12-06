@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -144,7 +145,7 @@ export function PatternEchoGame(_props: GameComponentProps) {
   useEffect(() => {
     if (!isHost || phase !== 'input' || botAliveIds.length === 0) return;
 
-    const delay = 900 + sequence.length * (speed === 'turbo' ? 240 : 350);
+    const delay = getBotThinkDelayMs(0) + sequence.length * (speed === 'turbo' ? 200 : 300);
     const timer = window.setTimeout(() => {
       void mutateRoomState<PatternEchoGameState>((curr) => {
         let gs = curr.gameState;

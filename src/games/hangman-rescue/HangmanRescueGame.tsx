@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -187,7 +188,8 @@ export function HangmanRescueGame(_props: GameComponentProps) {
     }
 
     if (!actingBot) return;
-    const delay = gameState.settings.mode === 'competitive' ? 950 : 2800;
+    const botIdx = botPlayers.findIndex((b) => b.id === actingBot.id);
+    const delay = getBotThinkDelayMs(Math.max(0, botIdx));
     const timer = window.setTimeout(() => {
       const ch = pickHangmanBotLetter(gameState);
       if (ch && actingBot) {

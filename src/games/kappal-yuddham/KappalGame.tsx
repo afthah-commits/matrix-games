@@ -15,6 +15,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -120,10 +121,11 @@ export function KappalGame(_props: GameComponentProps) {
         (id) => room.players[id]?.isBot && !gameState.fleets[id]?.ready
       );
       if (botToSetup) {
+        const botIdx = [p1, p2].indexOf(botToSetup);
         const t = setTimeout(() => {
           const fleet = generateRandomFleet(gameState.settings.gridSize);
           commitFleet(fleet, true, botToSetup);
-        }, 700);
+        }, getBotThinkDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }
@@ -135,7 +137,7 @@ export function KappalGame(_props: GameComponentProps) {
         const t = setTimeout(() => {
           const shot = pickBattleshipBotShot(gameState, targetId);
           if (shot) handleFire(shot.r, shot.c, shooterId);
-        }, 850);
+        }, getBotThinkDelayMs(gameState.currentTurn));
         return () => clearTimeout(t);
       }
     }

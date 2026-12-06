@@ -15,6 +15,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -296,7 +297,11 @@ export function KallanAaruGame(_props: GameComponentProps) {
         (id) => room.players[id]?.isBot && !gameState.readyPlayerIds.includes(id)
       );
       if (pendingBot) {
-        const t = setTimeout(() => handleMarkReady(pendingBot), 550);
+        const botIdx = gameState.turnOrder.indexOf(pendingBot);
+        const t = setTimeout(
+          () => handleMarkReady(pendingBot),
+          getBotThinkDelayMs(Math.max(0, botIdx))
+        );
         return () => clearTimeout(t);
       }
     }
@@ -312,7 +317,7 @@ export function KallanAaruGame(_props: GameComponentProps) {
             : gameState.secretEntry.safeClues;
           const clue = pool[Math.floor(Math.random() * pool.length)] || 'Kerala';
           handleSubmitClue(clue, activeBot);
-        }, 900);
+        }, getBotThinkDelayMs(gameState.clueTurnIndex));
         return () => clearTimeout(t);
       }
     }
@@ -322,11 +327,12 @@ export function KallanAaruGame(_props: GameComponentProps) {
         (id) => room.players[id]?.isBot && !gameState.votes?.[id]
       );
       if (pendingVoter) {
+        const botIdx = gameState.turnOrder.indexOf(pendingVoter);
         const t = setTimeout(() => {
           const candidates = gameState.turnOrder.filter((id) => id !== pendingVoter);
           const pick = candidates[Math.floor(Math.random() * candidates.length)];
           if (pick) handleCastVote(pick, pendingVoter);
-        }, 850);
+        }, getBotThinkDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }
@@ -340,7 +346,7 @@ export function KallanAaruGame(_props: GameComponentProps) {
         const words = getBotWordChoicesForImposter(gameState.settings.packId);
         const guess = words[Math.floor(Math.random() * words.length)];
         handleImposterGuess(guess);
-      }, 1400);
+      }, getBotThinkDelayMs(1));
       return () => clearTimeout(t);
     }
   }, [

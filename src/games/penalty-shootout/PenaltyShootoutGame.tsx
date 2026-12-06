@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -133,11 +134,10 @@ export function PenaltyShootoutGame(_props: GameComponentProps) {
   useEffect(() => {
     if (!isHost || phase !== 'aim' || pendingBots.length === 0) return;
     const timer = window.setTimeout(() => {
-      for (const bId of pendingBots) {
-        const power = 1 + Math.floor(Math.random() * 3);
-        void submitZone(randomGoalZone(), power, bId);
-      }
-    }, 850);
+      const bId = pendingBots[0];
+      const power = 1 + Math.floor(Math.random() * 3);
+      void submitZone(randomGoalZone(), power, bId);
+    }, getBotThinkDelayMs(kickIndex));
     return () => window.clearTimeout(timer);
   }, [isHost, phase, kickIndex, pendingBots, submitZone]);
 

@@ -7,10 +7,12 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import { LetterWheel } from './components/LetterWheel';
 import { NpatReviewSheet } from './components/NpatReviewSheet';
-import { computeNpatScores, createInitialNpatState, pickRandomLetter } from './engine';
+import { isInNpatDictionary, lookupNpatOnlineFallback } from './dictionary';
+import { computeNpatScores, createInitialNpatState, normalizeWordKey, pickRandomLetter } from './engine';
 import type { NpatAnswers, NpatCategoryKey, NpatGameState } from './types';
 import { NPAT_CATEGORIES, pickBotAnswers } from './wordBank';
 
@@ -51,7 +53,7 @@ export function NpatGame(_props: GameComponentProps) {
             ...gs,
             phase: 'writing',
             roundStartedAt: now,
-            roundEndsAt: now + gs.settings.roundSeconds * 1000,
+            roundEndsAt: now + (gs.settings?.roundSeconds ?? 45) * 1000,
           },
         };
       });
@@ -114,13 +116,16 @@ export function NpatGame(_props: GameComponentProps) {
     return () => clearTimeout(t);
   }, [draft, gameState, profile.id, syncDraft]);
 
-  // Host handles Practice Bots during writing
+  // Host handles Practice Bots during writing with staggered 2.0-3.5s pacing
   useEffect(() => {
     if (!isHost || !gameState || gameState.phase !== 'writing') return;
     const botsToSubmit = playersList.filter(
       (p) => p.isBot && !gameState.submissions?.[p.id]?.locked
     );
     if (botsToSubmit.length === 0) return;
+
+    const botIdx = playersList.findIndex((p) => p.id === botsToSubmit[0].id);
+    const delay = getBotThinkDelayMs(Math.max(0, botIdx));
 
     const timer = setTimeout(() => {
       const bot = botsToSubmit[0];
@@ -129,7 +134,10 @@ export function NpatGame(_props: GameComponentProps) {
         if (!gs || gs.phase !== 'writing') return null;
         if (gs.submissions?.[bot.id]?.locked) return null;
 
-        const answers = pickBotAnswers(gs.currentLetter, gs.settings.scriptMode);
+        const answers = pickBotAnswers(
+          gs.currentLetter || 'A',
+          gs.settings?.scriptMode ?? 'english'
+        );
         const nextSubs = {
           ...(gs.submissions || {}),
           [bot.id]: {
@@ -152,7 +160,7 @@ export function NpatGame(_props: GameComponentProps) {
           },
         };
       });
-    }, 2600);
+    }, delay);
 
     return () => clearTimeout(timer);
   }, [gameState, isHost, mutateRoomState, playersList]);
@@ -170,10 +178,24 @@ export function NpatGame(_props: GameComponentProps) {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'writing') return null;
           if (gs.roundEndsAt && Date.now() < gs.roundEndsAt - 300) return null;
+          const prevSub = gs.submissions?.[profile.id];
+          const nextSubs = {
+            ...(gs.submissions || {}),
+            ...(prevSub
+              ? {}
+              : {
+                  [profile.id]: {
+                    answers: draft,
+                    locked: true,
+                    submittedAt: Date.now(),
+                  },
+                }),
+          };
           return {
             ...curr,
             gameState: {
               ...gs,
+              submissions: nextSubs,
               phase: 'review',
             },
           };
@@ -184,6 +206,60 @@ export function NpatGame(_props: GameComponentProps) {
     tick();
     const interval = setInterval(tick, 300);
     return () => clearInterval(interval);
+  }, [draft, gameState, isHost, mutateRoomState, profile.id]);
+
+  // Optional online Wikipedia lookup fallback when entering review for obscure real words
+  useEffect(() => {
+    if (!isHost || !gameState || gameState.phase !== 'review') return;
+    if ((gameState.settings?.scriptMode ?? 'english') !== 'english') return;
+
+    let active = true;
+    const checks: Array<{ key: string; word: string; cat: NpatCategoryKey }> = [];
+    const letter = gameState.currentLetter || 'A';
+
+    Object.values(gameState.submissions || {}).forEach((sub) => {
+      NPAT_CATEGORIES.forEach(({ key }) => {
+        const word = (sub?.answers?.[key] || '').trim();
+        if (word.length < 3) return;
+        const norm = normalizeWordKey(word);
+        const cacheKey = `${key}:${norm}`;
+        if (gameState.onlineValidated?.[cacheKey] !== undefined) return;
+        if (isInNpatDictionary(word, letter, key, 'english')) return;
+        checks.push({ key: cacheKey, word, cat: key });
+      });
+    });
+
+    if (checks.length === 0) return;
+
+    Promise.all(
+      checks.slice(0, 8).map(async (item) => {
+        const ok = await lookupNpatOnlineFallback(item.word, letter, item.cat, 'english');
+        return { key: item.key, ok };
+      })
+    ).then((results) => {
+      if (!active) return;
+      const validHits = results.filter((r) => r.ok);
+      if (validHits.length === 0) return;
+      void mutateRoomState<NpatGameState>((curr) => {
+        const gs = curr.gameState;
+        if (!gs || gs.phase !== 'review') return null;
+        const nextOnline = { ...(gs.onlineValidated || {}) };
+        validHits.forEach((h) => {
+          nextOnline[h.key] = true;
+        });
+        return {
+          ...curr,
+          gameState: {
+            ...gs,
+            onlineValidated: nextOnline,
+          },
+        };
+      });
+    });
+
+    return () => {
+      active = false;
+    };
   }, [gameState, isHost, mutateRoomState]);
 
   const handleToggleValid = useCallback(
@@ -212,9 +288,9 @@ export function NpatGame(_props: GameComponentProps) {
       const gs = curr.gameState;
       if (!gs || gs.phase !== 'review') return null;
 
-      const outcome = computeNpatScores(gs, curr.players);
+      const outcome = computeNpatScores(gs, curr.players || {});
       const nextPlayers: Record<string, Player> = {};
-      Object.entries(curr.players).forEach(([pid, p]) => {
+      Object.entries(curr.players || {}).forEach(([pid, p]) => {
         const pts = outcome.awardedPoints[pid] ?? 0;
         nextPlayers[pid] = {
           ...p,
@@ -223,7 +299,8 @@ export function NpatGame(_props: GameComponentProps) {
         };
       });
 
-      if (gs.roundNumber >= gs.settings.totalRounds) {
+      const totalRounds = gs.settings?.totalRounds ?? 5;
+      if (gs.roundNumber >= totalRounds) {
         return {
           ...curr,
           players: nextPlayers,
@@ -235,7 +312,8 @@ export function NpatGame(_props: GameComponentProps) {
         };
       }
 
-      const nextLetter = pickRandomLetter(gs.settings.scriptMode, gs.usedLetters);
+      const used = gs.usedLetters || [];
+      const nextLetter = pickRandomLetter(gs.settings?.scriptMode ?? 'english', used);
       return {
         ...curr,
         players: nextPlayers,
@@ -244,7 +322,7 @@ export function NpatGame(_props: GameComponentProps) {
           roundNumber: gs.roundNumber + 1,
           phase: 'wheel',
           currentLetter: nextLetter,
-          usedLetters: [...gs.usedLetters, nextLetter],
+          usedLetters: [...used, nextLetter],
           wheelStartedAt: Date.now(),
           roundStartedAt: null,
           roundEndsAt: null,
@@ -453,7 +531,7 @@ export function NpatGame(_props: GameComponentProps) {
             {gameState.phase === 'review' ? (
               <NpatReviewSheet
                 gameState={gameState}
-                players={room.players}
+                players={room.players || {}}
                 playersList={playersList}
                 isHost={isHost}
                 onToggleValid={handleToggleValid}

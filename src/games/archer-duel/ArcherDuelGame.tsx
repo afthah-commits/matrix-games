@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -90,7 +91,7 @@ export function ArcherDuelGame(_props: GameComponentProps) {
     const timer = window.setTimeout(() => {
       const shot = pickArcherBotShot(gameState);
       void looseArrow(shot.angleDeg, shot.power, activePlayer.id);
-    }, 900);
+    }, getBotThinkDelayMs(gameState.currentTurnIdx));
     return () => window.clearTimeout(timer);
   }, [isHost, phase, turnIdx, activePlayer, gameState, looseArrow]);
 
@@ -334,7 +335,11 @@ export function ArcherDuelGame(_props: GameComponentProps) {
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!gameState || gameState.phase !== 'aim') return;
     if (gameState.rotationOrder[gameState.currentTurnIdx] !== profile.id) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback handled by window pointerup
+    }
     dragOriginRef.current = toCanvas(e);
     setIsDraggingBow(true);
   };

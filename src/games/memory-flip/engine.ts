@@ -94,11 +94,12 @@ export function flipMemoryCard(
   if (state.activePlayerIds[state.currentTurnIndex] !== playerId) return null;
 
   const card = state.cards[cardIndex];
-  if (!card || card.matchedBy !== null) return null;
-  if (state.flippedIndices.includes(cardIndex)) return null;
-  if (state.flippedIndices.length >= 2) return null;
+  const flipped = state.flippedIndices || [];
+  if (!card || Boolean(card.matchedBy)) return null;
+  if (flipped.includes(cardIndex)) return null;
+  if (flipped.length >= 2) return null;
 
-  const nextFlipped = [...state.flippedIndices, cardIndex];
+  const nextFlipped = [...flipped, cardIndex];
   // Bot remembers ~85% of seen cards realistically
   const nextBotMemory = { ...(state.botMemory || {}) };
   if (Math.random() < 0.85) {
@@ -130,7 +131,7 @@ export function flipMemoryCard(
       ...(state.pairScores || {}),
       [playerId]: (state.pairScores?.[playerId] || 0) + 1,
     };
-    const finished = nextCards.every((c) => c.matchedBy !== null);
+    const finished = nextCards.every((c) => Boolean(c.matchedBy));
 
     return {
       nextState: {
@@ -174,15 +175,16 @@ export function resolveMemoryMismatch(state: MemoryGameState): MemoryGameState {
  * Memory-tracking Practice Bot card picker.
  */
 export function pickMemoryBotCard(state: MemoryGameState): number | null {
+  const flipped = state.flippedIndices || [];
   const unmatched = state.cards.filter(
-    (c) => c.matchedBy === null && !state.flippedIndices.includes(c.index)
+    (c) => !c.matchedBy && !flipped.includes(c.index)
   );
   if (unmatched.length === 0) return null;
 
   const memory = state.botMemory || {};
 
   // If 1 card is already flipped, look up its pair in memory
-  if (state.flippedIndices.length === 1) {
+  if (flipped.length === 1) {
     const targetCard = state.cards[state.flippedIndices[0]];
     const rememberedMatch = unmatched.find((c) => memory[c.index] === targetCard.pairId);
     if (rememberedMatch) return rememberedMatch.index;

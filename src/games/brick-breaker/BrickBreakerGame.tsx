@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -61,18 +62,32 @@ export function BrickBreakerGame(_props: GameComponentProps) {
   const isParticipant = profile.id === p0Id || profile.id === p1Id;
   const oppId = profile.id === p0Id ? p1Id : p0Id;
 
-  // Bot simulation on host
+  // Bot simulation on host with staggered 2.0-3.5s pacing
   useEffect(() => {
     if (!isHost || phase !== 'playing' || !p0Id || !p1Id) return;
     const bots = [p0Id, p1Id].filter((id) => playerMap[id]?.isBot);
     if (bots.length === 0) return;
 
+    const nextActAt: Record<string, number> = {};
+    const startNow = Date.now();
+    bots.forEach((bId, idx) => {
+      nextActAt[bId] = getInitialBotNextActAt(idx, startNow);
+    });
+
     const id = window.setInterval(() => {
+      const now = Date.now();
+      const dueBots = bots.filter((bId) => now >= (nextActAt[bId] ?? 0));
+      if (dueBots.length === 0) return;
+
+      dueBots.forEach((bId, idx) => {
+        nextActAt[bId] = now + getBotThinkDelayMs(idx);
+      });
+
       void mutateRoomState<BrickBreakerGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
         const nextStats = { ...gs.stats };
-        for (const bId of bots) {
+        for (const bId of dueBots) {
           const cur = nextStats[bId];
           if (!cur || cur.lives <= 0) continue;
           const drop = Math.random() < 0.08 ? 1 : 0;
@@ -102,7 +117,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
         }
         return { ...curr, gameState: { ...gs, stats: nextStats } };
       });
-    }, 1500);
+    }, 400);
     return () => window.clearInterval(id);
   }, [isHost, phase, p0Id, p1Id, playerMap, mutateRoomState]);
 

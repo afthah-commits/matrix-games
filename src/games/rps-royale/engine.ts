@@ -61,13 +61,13 @@ export function submitRpsChoice(
   const alive = getAlivePlayerIds(state);
   if (!alive.includes(playerId)) return null;
 
-  const nextChoices = { ...state.choices, [playerId]: sign };
+  const nextChoices = { ...(state.choices || {}), [playerId]: sign };
   const updated: RpsGameState = {
     ...state,
     choices: nextChoices,
   };
 
-  const allPicked = alive.every((pid) => nextChoices[pid] !== null);
+  const allPicked = alive.every((pid) => Boolean(nextChoices[pid]));
   if (allPicked) {
     return resolveRpsRound(updated, playerNames, now);
   }

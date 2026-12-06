@@ -4,6 +4,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -221,7 +222,7 @@ export function VarayumGame(_props: GameComponentProps) {
       const t = setTimeout(() => {
         const choice = gameState.wordChoices[0];
         if (choice) handlePickWord(choice);
-      }, 950);
+      }, getBotThinkDelayMs(0));
       return () => clearTimeout(t);
     }
 
@@ -233,7 +234,7 @@ export function VarayumGame(_props: GameComponentProps) {
             const stroke = template[botStrokeIndexRef.current];
             botStrokeIndexRef.current += 1;
             if (stroke) handleAddStroke(stroke);
-          }, 900);
+          }, getBotThinkDelayMs(botStrokeIndexRef.current));
           return () => clearTimeout(t);
         }
       } else {
@@ -245,6 +246,7 @@ export function VarayumGame(_props: GameComponentProps) {
             !gameState.guessedPlayerIds?.includes(p.id)
         );
         if (unguessedBots.length > 0 && (gameState.strokes?.length || 0) >= 2) {
+          const botIdx = playersList.findIndex((p) => p.id === unguessedBots[0].id);
           const t = setTimeout(() => {
             const bot = unguessedBots[0];
             const shouldSolve = Math.random() < 0.45 || secondsLeft < 18;
@@ -254,7 +256,7 @@ export function VarayumGame(_props: GameComponentProps) {
               const silly = ['Chaya?', 'Elephant?', 'Parotta?', 'Houseboat?'];
               submitGuess(silly[Math.floor(Math.random() * silly.length)], bot);
             }
-          }, 4200);
+          }, getBotThinkDelayMs(Math.max(0, botIdx)));
           return () => clearTimeout(t);
         }
       }

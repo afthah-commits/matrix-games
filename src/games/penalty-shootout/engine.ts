@@ -77,18 +77,18 @@ export function submitPenaltyChoice(
   if (state.phase !== 'aim') return null;
   const { shooterId, keeperId } = getPenaltyRoles(state);
 
-  let nextShooterChoice = state.shooterChoice;
-  let nextKeeperChoice = state.keeperChoice;
+  let nextShooterChoice = state.shooterChoice ?? null;
+  let nextKeeperChoice = state.keeperChoice ?? null;
 
-  if (playerId === shooterId && nextShooterChoice === null) {
+  if (playerId === shooterId && nextShooterChoice == null) {
     nextShooterChoice = { zone, power: Math.min(3, Math.max(1, power)) };
-  } else if (playerId === keeperId && nextKeeperChoice === null) {
+  } else if (playerId === keeperId && nextKeeperChoice == null) {
     nextKeeperChoice = zone;
   } else {
     return null;
   }
 
-  if (nextShooterChoice !== null && nextKeeperChoice !== null) {
+  if (nextShooterChoice != null && nextKeeperChoice != null) {
     const scored = nextShooterChoice.zone !== nextKeeperChoice;
     const round = Math.floor(state.kickIndex / 2) + 1;
     const record: PenaltyKickRecord = {

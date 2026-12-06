@@ -4,6 +4,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -151,7 +152,8 @@ export function QuizClashGame(_props: GameComponentProps) {
     if (!pendingBot) return;
 
     const q = gameState.questions[gameState.currentIndex];
-    const delay = 1400 + Math.floor(Math.random() * 2400);
+    const botIdx = playersList.findIndex((p) => p.id === pendingBot.id);
+    const delay = getBotThinkDelayMs(Math.max(0, botIdx));
     const t = setTimeout(() => {
       if (!q) return;
       const pickCorrect = Math.random() < 0.75;

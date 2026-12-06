@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -120,7 +121,7 @@ export function PocketTanksGame(_props: GameComponentProps) {
     const timer = window.setTimeout(() => {
       const botShot = pickTankBotShot(gameState);
       void fireShot(botShot.angleDeg, botShot.power, botShot.ammo, activePlayer.id);
-    }, 900);
+    }, getBotThinkDelayMs(turnIdx ?? 0));
     return () => window.clearTimeout(timer);
   }, [isHost, phase, turnIdx, activePlayer, gameState, fireShot]);
 

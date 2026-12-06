@@ -1,8 +1,9 @@
-import { HelpCircle, Settings } from 'lucide-react';
+import { HelpCircle, LogOut, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { GameRulesModal } from '../components/hub/GameRulesModal';
 import { JoinCreateModal } from '../components/hub/JoinCreateModal';
+import { GameErrorBoundary } from '../components/room/GameErrorBoundary';
 import { RoomLobby } from '../components/room/RoomLobby';
 import { GAMES_REGISTRY, getGameById } from '../config/gamesRegistry';
 import { useRoom } from '../context/RoomContext';
@@ -17,7 +18,7 @@ export function RoomPage() {
   const navigate = useNavigate();
   const code = normalizeRoomCode(rawParam || '');
 
-  const { room, profile, joinRoom } = useRoom();
+  const { room, profile, joinRoom, leaveRoom, mutateRoomState } = useRoom();
   const { settings, openSettings } = useSettings();
   const { sound } = useSound();
 
@@ -28,6 +29,18 @@ export function RoomPage() {
 
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
+
+  const gsMeta = room?.gameState as
+    | { phase?: string; roundNumber?: number; round?: number }
+    | null
+    | undefined;
+  const gsPhase = gsMeta?.phase;
+  const gsRound = gsMeta?.roundNumber ?? gsMeta?.round;
+
+  // Auto-scroll to top whenever entering a room, starting a game, or transitioning rounds/phases
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [room?.code, room?.status, room?.gameId, gsPhase, gsRound]);
 
   useEffect(() => {
     let active = true;
@@ -171,12 +184,41 @@ export function RoomPage() {
               <Settings className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{ui.settings}</span>
             </button>
+            <button
+              type="button"
+              onClick={async () => {
+                sound.playPop();
+                await leaveRoom();
+                navigate('/');
+              }}
+              aria-label={ui.leaveRoom}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] px-3 py-1 text-xs font-bold text-[#D95D39] transition hover:bg-[#f9ded6]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{ui.leaveRoom}</span>
+            </button>
           </div>
         </div>
       )}
 
       {room.status === 'playing' && GameComponent ? (
-        <GameComponent roomCode={room.code} />
+        <GameErrorBoundary
+          key={`${room.code}:${room.gameId}`}
+          isMl={isMl}
+          onBackToLobby={() => {
+            mutateRoomState((curr) => ({
+              ...curr,
+              status: 'lobby',
+              gameState: null,
+            }));
+          }}
+          onLeaveRoom={async () => {
+            await leaveRoom();
+            navigate('/');
+          }}
+        >
+          <GameComponent roomCode={room.code} />
+        </GameErrorBoundary>
       ) : (
         <RoomLobby />
       )}

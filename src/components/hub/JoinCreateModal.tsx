@@ -2,11 +2,12 @@ import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Bot,
+  ChevronDown,
+  ChevronUp,
   Globe,
   KeyRound,
   Lock,
   Plus,
-  Sparkles,
   Swords,
   X,
   Zap,
@@ -59,6 +60,7 @@ export function JoinCreateModal({
   const [roomCode, setRoomCode] = useState(normalizeRoomCode(initialRoomCode));
   const [tablePreset, setTablePreset] = useState<TablePreset>('private');
   const [roomTitle, setRoomTitle] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -66,6 +68,7 @@ export function JoinCreateModal({
 
   const isMl = settings.language === 'ml';
   const ui = getUiText(settings.language);
+  const codeChars = Array.from({ length: 5 }, (_, i) => roomCode[i] ?? '');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,8 +79,8 @@ export function JoinCreateModal({
     if (!cleanName) {
       setLocalError(
         isMl
-          ? 'ആദ്യം ഒരു ചെല്ലപ്പേര് നൽകൂ (ഉദാ: അപ്പു, മീര, ഡിറ്റക്ടീവ്)'
-          : 'Pick a fun nickname first (e.g. Appu, Meera, Detective)'
+          ? 'ആദ്യം നിങ്ങളുടെ പേര് എഴുതൂ!'
+          : 'Enter your name first!'
       );
       return;
     }
@@ -130,7 +133,7 @@ export function JoinCreateModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 shadow-[0_10px_0_#1E2433] sm:p-7"
+        className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 shadow-[0_10px_0_#1E2433] sm:p-6"
       >
         <button
           type="button"
@@ -141,70 +144,70 @@ export function JoinCreateModal({
           <X className="h-4 w-4" />
         </button>
 
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2E6F40]">
-          <Sparkles className="h-3.5 w-3.5" />
-          Zero-Login Instant Entry
-        </div>
-        <h2 className="font-display mt-1 text-2xl font-bold text-[#1E2433]">
-          {mode === 'create'
+        <h2 className="font-display pr-8 text-2xl font-bold text-[#1E2433]">
+          {mode === 'join'
             ? isMl
-              ? 'പുതിയ റൂം തുടങ്ങാം'
-              : 'Open a New Table'
+              ? 'റൂമിൽ കയറാം 🔑'
+              : 'Enter Room Code 🔑'
             : isMl
-              ? 'സുഹൃത്തുക്കളുടെ റൂമിൽ ചേരാം'
-              : 'Join Friends’ Room'}
+              ? 'പുതിയ റൂം തുടങ്ങാം'
+              : 'Open a New Room'}
         </h2>
-        <p className="text-xs text-[#1E2433]/65 sm:text-sm">
-          {isMl
-            ? 'ഒരു പേരും അവതാറും തിരഞ്ഞെടുത്ത് കളിയിലേക്ക് കടക്കൂ.'
-            : 'Pick a nickname and a Kerala chit-avatar to jump right in.'}
-        </p>
 
-        {/* Mode Switcher */}
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] p-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              sound.playPop();
-              clearError();
-              setLocalError(null);
-              setMode('create');
-            }}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm font-bold transition ${
-              mode === 'create'
-                ? 'bg-[#2E6F40] text-white shadow-xs'
-                : 'text-[#1E2433]/70 hover:text-[#1E2433]'
-            }`}
-          >
-            <Plus className="h-4 w-4" />
-            {ui.createRoom}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              sound.playPop();
-              clearError();
-              setLocalError(null);
-              setMode('join');
-            }}
-            className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm font-bold transition ${
-              mode === 'join'
-                ? 'bg-[#1D4E89] text-white shadow-xs'
-                : 'text-[#1E2433]/70 hover:text-[#1E2433]'
-            }`}
-          >
-            <KeyRound className="h-4 w-4" />
-            {ui.joinRoom}
-          </button>
-        </div>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {mode === 'join' ? (
+            <div>
+              <label
+                htmlFor="join-room-code"
+                className="block text-xs font-extrabold uppercase tracking-wider text-[#1E2433]/75"
+              >
+                {isMl ? 'റൂം കോഡ് (5-Digit Code)' : 'Room Code (5-Digit Code)'}
+              </label>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+              {/* 5 huge spaced character boxes backed by single mobile-friendly input */}
+              <div className="relative mt-2">
+                <div className="grid grid-cols-5 gap-2" aria-hidden="true">
+                  {codeChars.map((ch, idx) => {
+                    const isActive = idx === Math.min(roomCode.length, 4);
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex h-14 items-center justify-center rounded-2xl border-2 font-display text-2xl font-bold uppercase transition sm:h-16 sm:text-3xl ${
+                          ch
+                            ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#1E2433]'
+                            : isActive
+                              ? 'border-[#1D4E89] bg-white text-[#1D4E89] ring-2 ring-[#1D4E89]/20'
+                              : 'border-[#1E2433]/20 bg-white text-[#1E2433]/30'
+                        }`}
+                      >
+                        {ch || '•'}
+                      </div>
+                    );
+                  })}
+                </div>
+                <input
+                  id="join-room-code"
+                  type="text"
+                  maxLength={5}
+                  value={roomCode}
+                  onChange={(e) => setRoomCode(normalizeRoomCode(e.target.value))}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoFocus={!initialRoomCode}
+                  aria-label={isMl ? 'റൂം കോഡ് (5-Digit Code)' : 'Room Code (5-Digit Code)'}
+                  className="absolute inset-0 h-full w-full cursor-text opacity-0"
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div>
             <label
               htmlFor="player-nickname"
-              className="block text-xs font-bold uppercase tracking-wider text-[#1E2433]/70"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#1E2433]/75"
             >
-              {isMl ? 'നിങ്ങളുടെ പേര് (Nickname)' : 'Your Nickname'}
+              {isMl ? 'നിങ്ങളുടെ പേര് (Your Name)' : 'Your Name'}
             </label>
             <input
               id="player-nickname"
@@ -212,163 +215,11 @@ export function JoinCreateModal({
               maxLength={18}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. ChayaLover, Appu, Detective..."
-              className="mt-1.5 w-full rounded-xl border-2 border-[#1E2433]/20 bg-white px-4 py-3 text-sm font-semibold text-[#1E2433] outline-none transition focus:border-[#2E6F40]"
-              autoFocus
+              placeholder={isMl ? 'ഉദാ: അപ്പു, മീര...' : 'e.g. Appu, Meera...'}
+              autoFocus={mode === 'create' || Boolean(initialRoomCode)}
+              className="mt-1.5 min-h-[50px] w-full rounded-2xl border-2 border-[#1E2433]/25 bg-white px-4 py-3 text-base font-bold text-[#1E2433] outline-none transition focus:border-[#2E6F40]"
             />
           </div>
-
-          <div>
-            <span className="block text-xs font-bold uppercase tracking-wider text-[#1E2433]/70">
-              {isMl ? 'അവതാർ തിരഞ്ഞെടുക്കൂ' : 'Choose Avatar'}
-            </span>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {AVATAR_OPTIONS.map((opt) => {
-                const selected = avatar === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      sound.playPop();
-                      setAvatar(opt.id);
-                    }}
-                    className={`flex flex-col items-center rounded-2xl border-2 p-2.5 text-center transition ${
-                      selected
-                        ? `${opt.bgClass} border-[#1E2433] ring-2 ring-[#1E2433]/20 -translate-y-0.5`
-                        : 'border-[#1E2433]/10 bg-[#FAF7F0]/70 hover:border-[#1E2433]/30'
-                    }`}
-                  >
-                    <span className="text-2xl">{opt.emoji}</span>
-                    <span className="mt-1 line-clamp-1 text-[11px] font-bold text-[#1E2433]">
-                      {opt.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {mode === 'create' ? (
-            <div className="space-y-3 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] p-3.5">
-              <span className="block text-xs font-bold uppercase tracking-wider text-[#1E2433]/70">
-                {isMl ? 'റൂം തരം തിരഞ്ഞെടുക്കൂ' : 'Room Type & Visibility'}
-              </span>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playPop();
-                    setTablePreset('private');
-                  }}
-                  className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-3 py-2 text-left transition ${
-                    tablePreset === 'private'
-                      ? 'border-[#1E2433] bg-white text-[#1E2433] shadow-xs'
-                      : 'border-[#1E2433]/10 bg-white/50 text-[#1E2433]/65'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 font-display text-xs font-bold">
-                    <Lock className="h-3.5 w-3.5 text-[#D95D39]" />
-                    Private
-                  </span>
-                  <span className="text-[10px] opacity-75">Invite link/code</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playPop();
-                    setTablePreset('public-party');
-                  }}
-                  className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-3 py-2 text-left transition ${
-                    tablePreset === 'public-party'
-                      ? 'border-[#1E2433] bg-[#E8F3EB] text-[#2E6F40] shadow-xs'
-                      : 'border-[#1E2433]/10 bg-white/50 text-[#1E2433]/65'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 font-display text-xs font-bold">
-                    <Globe className="h-3.5 w-3.5 text-[#2E6F40]" />
-                    Public Party
-                  </span>
-                  <span className="text-[10px] opacity-75">Up to 8 players</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playPop();
-                    setTablePreset('public-1v1');
-                  }}
-                  className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-3 py-2 text-left transition ${
-                    tablePreset === 'public-1v1'
-                      ? 'border-[#1E2433] bg-[#FCECE7] text-[#D95D39] shadow-xs'
-                      : 'border-[#1E2433]/10 bg-white/50 text-[#1E2433]/65'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1 font-display text-xs font-bold">
-                    <Swords className="h-3.5 w-3.5 text-[#D95D39]" />
-                    1v1 Public
-                  </span>
-                  <span className="text-[10px] opacity-75">Max 2 duelists</span>
-                </button>
-              </div>
-
-              {tablePreset !== 'private' ? (
-                <input
-                  type="text"
-                  maxLength={28}
-                  value={roomTitle}
-                  onChange={(e) => setRoomTitle(e.target.value)}
-                  placeholder="Optional Room Name (e.g. Chaya Bench ☕)"
-                  className="min-h-[44px] w-full rounded-xl border border-[#1E2433]/20 bg-white px-3.5 text-xs font-semibold text-[#1E2433] outline-none focus:border-[#2E6F40]"
-                />
-              ) : null}
-
-              <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={handleQuick1v1}
-                  disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-3 py-2 text-xs font-extrabold text-[#D95D39] transition hover:bg-[#f9ded6]"
-                >
-                  <Zap className="h-3.5 w-3.5 fill-current" />
-                  {ui.quick1v1Match}
-                </button>
-                {onSwitchToAi && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playPop();
-                      onClose();
-                      onSwitchToAi(initialGameId);
-                    }}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#9B6B0D]/35 bg-[#FDF5E2] px-3 py-2 text-xs font-extrabold text-[#9B6B0D] transition hover:bg-[#fae9c3]"
-                  >
-                    <Bot className="h-3.5 w-3.5" />
-                    {ui.playWithAi}
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label
-                htmlFor="join-room-code"
-                className="block text-xs font-bold uppercase tracking-wider text-[#1E2433]/70"
-              >
-                {isMl ? '5-അക്ഷര റൂം കോഡ്' : '5-Character Room Code'}
-              </label>
-              <input
-                id="join-room-code"
-                type="text"
-                maxLength={5}
-                value={roomCode}
-                onChange={(e) => setRoomCode(normalizeRoomCode(e.target.value))}
-                placeholder="KRL88"
-                className="mt-1.5 w-full rounded-xl border-2 border-[#1E2433]/20 bg-white px-4 py-3 text-center font-display text-xl font-bold uppercase tracking-[0.25em] text-[#1D4E89] outline-none transition focus:border-[#1D4E89]"
-              />
-            </div>
-          )}
 
           {localError || error ? (
             <div className="rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-3.5 py-2.5 text-xs font-semibold text-[#A63A1B]">
@@ -379,25 +230,203 @@ export function JoinCreateModal({
           <button
             type="submit"
             disabled={submitting}
-            className={`btn-tactile flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] py-3.5 font-display text-base font-bold text-white transition disabled:opacity-60 ${
-              mode === 'create'
-                ? 'bg-[#2E6F40] hover:bg-[#255b34]'
-                : 'bg-[#1D4E89] hover:bg-[#173f6f]'
-            }`}
+            className="btn-tactile flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] py-3.5 font-display text-lg font-bold text-white transition hover:bg-[#255b34] disabled:opacity-60"
           >
             {submitting
               ? isMl
-                ? 'റൂം ഒരുങ്ങുന്നു...'
-                : 'Setting up table...'
-              : mode === 'create'
+                ? 'ഒരുങ്ങുന്നു...'
+                : 'Loading...'
+              : mode === 'join'
                 ? isMl
-                  ? 'റൂം തുടങ്ങി കോഡ് എടുക്കാം'
-                  : 'Create Room & Get Code'
+                  ? 'കയറാം'
+                  : 'Join'
                 : isMl
-                  ? 'റൂമിൽ പ്രവേശിക്കാം'
-                  : 'Enter Room'}
-            <ArrowRight className="h-4 w-4" />
+                  ? 'റൂം തുടങ്ങാം'
+                  : 'Create Room'}
+            <ArrowRight className="h-5 w-5" />
           </button>
+
+          {/* Small Collapsible Advanced Options Toggle */}
+          <div className="pt-1 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                setShowAdvanced((v) => !v);
+              }}
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-[#1D4E89] hover:bg-[#EEF4FB]"
+            >
+              {showAdvanced ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+              {isMl ? 'കൂടുതൽ ഓപ്ഷനുകൾ' : 'Advanced Options'}
+            </button>
+          </div>
+
+          {showAdvanced ? (
+            <div className="space-y-4 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] p-3.5">
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#1E2433]/15 bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    clearError();
+                    setLocalError(null);
+                    setMode('create');
+                  }}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg py-1.5 font-display text-xs font-bold transition ${
+                    mode === 'create'
+                      ? 'bg-[#2E6F40] text-white'
+                      : 'text-[#1E2433]/70'
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {ui.createRoom}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    clearError();
+                    setLocalError(null);
+                    setMode('join');
+                  }}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg py-1.5 font-display text-xs font-bold transition ${
+                    mode === 'join'
+                      ? 'bg-[#1D4E89] text-white'
+                      : 'text-[#1E2433]/70'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {ui.joinRoom}
+                </button>
+              </div>
+
+              {/* Avatar Picker */}
+              <div>
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#1E2433]/65">
+                  {isMl ? 'അവതാർ' : 'Avatar'}
+                </span>
+                <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                  {AVATAR_OPTIONS.map((opt) => {
+                    const selected = avatar === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setAvatar(opt.id);
+                        }}
+                        className={`flex flex-col items-center rounded-xl border-2 p-2 text-center transition ${
+                          selected
+                            ? `${opt.bgClass} border-[#1E2433]`
+                            : 'border-[#1E2433]/10 bg-white'
+                        }`}
+                      >
+                        <span className="text-xl">{opt.emoji}</span>
+                        <span className="mt-0.5 line-clamp-1 text-[10px] font-bold text-[#1E2433]">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {mode === 'create' ? (
+                <>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setTablePreset('private');
+                      }}
+                      className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border-2 px-2 py-1.5 text-center text-[11px] font-bold ${
+                        tablePreset === 'private'
+                          ? 'border-[#1E2433] bg-white text-[#1E2433]'
+                          : 'border-[#1E2433]/10 bg-white/60 text-[#1E2433]/65'
+                      }`}
+                    >
+                      <Lock className="mb-0.5 h-3.5 w-3.5 text-[#D95D39]" />
+                      Private
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setTablePreset('public-party');
+                      }}
+                      className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border-2 px-2 py-1.5 text-center text-[11px] font-bold ${
+                        tablePreset === 'public-party'
+                          ? 'border-[#1E2433] bg-[#E8F3EB] text-[#2E6F40]'
+                          : 'border-[#1E2433]/10 bg-white/60 text-[#1E2433]/65'
+                      }`}
+                    >
+                      <Globe className="mb-0.5 h-3.5 w-3.5 text-[#2E6F40]" />
+                      Public 8P
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        setTablePreset('public-1v1');
+                      }}
+                      className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border-2 px-2 py-1.5 text-center text-[11px] font-bold ${
+                        tablePreset === 'public-1v1'
+                          ? 'border-[#1E2433] bg-[#FCECE7] text-[#D95D39]'
+                          : 'border-[#1E2433]/10 bg-white/60 text-[#1E2433]/65'
+                      }`}
+                    >
+                      <Swords className="mb-0.5 h-3.5 w-3.5 text-[#D95D39]" />
+                      1v1
+                    </button>
+                  </div>
+
+                  {tablePreset !== 'private' ? (
+                    <input
+                      type="text"
+                      maxLength={28}
+                      value={roomTitle}
+                      onChange={(e) => setRoomTitle(e.target.value)}
+                      placeholder="Optional Room Name..."
+                      className="min-h-[42px] w-full rounded-xl border border-[#1E2433]/20 bg-white px-3 text-xs font-semibold text-[#1E2433] outline-none"
+                    />
+                  ) : null}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleQuick1v1}
+                      disabled={submitting}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-2.5 text-[11px] font-extrabold text-[#D95D39]"
+                    >
+                      <Zap className="h-3 w-3 fill-current" />
+                      {ui.quick1v1Match}
+                    </button>
+                    {onSwitchToAi ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          onClose();
+                          onSwitchToAi(initialGameId);
+                        }}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#9B6B0D]/35 bg-[#FDF5E2] px-2.5 text-[11px] font-extrabold text-[#9B6B0D]"
+                      >
+                        <Bot className="h-3 w-3" />
+                        {ui.playWithAi}
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </form>
       </motion.div>
     </div>

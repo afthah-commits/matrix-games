@@ -34,7 +34,7 @@ export function ReactionBar() {
       const timer = setTimeout(() => {
         const freshIds = new Set(fresh.map((f) => f.id));
         setFloating((prev) => prev.filter((item) => !freshIds.has(item.id)));
-      }, 2800);
+      }, 2500);
 
       return () => clearTimeout(timer);
     }

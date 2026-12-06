@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -79,13 +80,17 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
 
         const alreadyClaimed = gs.chits.some((c) => c.claimedBy === profile.id);
         const target = gs.chits.find((c) => c.chitIndex === chitIndex);
-        if (alreadyClaimed || !target || target.claimedBy !== null) return null;
+        if (alreadyClaimed || !target || target.claimedBy) return null;
 
         const nextChits = gs.chits.map((c) =>
           c.chitIndex === chitIndex ? { ...c, claimedBy: profile.id } : c
         );
 
-        const allClaimed = nextChits.every((c) => c.claimedBy !== null);
+        const activePlayerIds = Object.keys(curr.players || {});
+        const claimedCount = nextChits.filter((c) => Boolean(c.claimedBy)).length;
+        const allClaimed =
+          nextChits.every((c) => Boolean(c.claimedBy)) ||
+          (activePlayerIds.length > 0 && claimedCount >= activePlayerIds.length);
         const policeChit = nextChits.find((c) => c.kind === 'police');
 
         return {
@@ -280,20 +285,25 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
       );
       if (waitingBots.length === 0) return;
 
+      const botIdx = playersList.findIndex((p) => p.id === waitingBots[0].id);
       const timer = setTimeout(() => {
         const nextBot = waitingBots[0];
         mutateRoomState<KallanGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'chit-toss') return null;
           if (gs.chits.some((c) => c.claimedBy === nextBot.id)) return null;
-          const freeChits = gs.chits.filter((c) => c.claimedBy === null);
+          const freeChits = gs.chits.filter((c) => !c.claimedBy);
           if (freeChits.length === 0) return null;
 
           const picked = freeChits[Math.floor(Math.random() * freeChits.length)];
           const nextChits = gs.chits.map((c) =>
             c.chitIndex === picked.chitIndex ? { ...c, claimedBy: nextBot.id } : c
           );
-          const allClaimed = nextChits.every((c) => c.claimedBy !== null);
+          const activePlayerIds = Object.keys(curr.players || {});
+          const claimedCount = nextChits.filter((c) => Boolean(c.claimedBy)).length;
+          const allClaimed =
+            nextChits.every((c) => Boolean(c.claimedBy)) ||
+            (activePlayerIds.length > 0 && claimedCount >= activePlayerIds.length);
           const policeChit = nextChits.find((c) => c.kind === 'police');
 
           return {
@@ -306,7 +316,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
             },
           };
         });
-      }, 650);
+      }, getBotThinkDelayMs(Math.max(0, botIdx)));
 
       return () => clearTimeout(timer);
     }
@@ -316,7 +326,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
       if (police?.isBot) {
         const timer = setTimeout(() => {
           handleRevealPolice();
-        }, 1600);
+        }, getBotThinkDelayMs(0));
         return () => clearTimeout(timer);
       }
     }
@@ -352,7 +362,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
             lines[Math.floor(Math.random() * lines.length)],
             chatterBot
           );
-        }, 1900);
+        }, getBotThinkDelayMs(1));
         return () => clearTimeout(chatTimer);
       }
     }

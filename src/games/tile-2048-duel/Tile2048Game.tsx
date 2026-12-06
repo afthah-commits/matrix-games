@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -215,11 +216,20 @@ export function Tile2048Game(_props: GameComponentProps) {
     return () => clearInterval(interval);
   }, [endsAt, gamePhase, isHost, mutateRoomState, sound]);
 
-  // Practice Bots execute real greedy-corner 2048 moves
+  // Practice Bots execute real greedy-corner 2048 moves with staggered 2.0-3.5s pacing
   useEffect(() => {
     if (!isHost || !room || gamePhase !== 'playing') return;
 
+    const nextActAt: Record<string, number> = {};
+    const startNow = Date.now();
+    Object.values(room.players || {})
+      .filter((p) => p.isBot)
+      .forEach((p, idx) => {
+        nextActAt[p.id] = getInitialBotNextActAt(idx, startNow);
+      });
+
     const interval = setInterval(() => {
+      const now = Date.now();
       mutateRoomState<Tile2048GameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
@@ -227,8 +237,10 @@ export function Tile2048Game(_props: GameComponentProps) {
         let changed = false;
         const nextProgress = { ...gs.progress };
 
-        gs.activePlayerIds.forEach((pid) => {
+        gs.activePlayerIds.forEach((pid, idx) => {
           if (!curr.players[pid]?.isBot) return;
+          if (now < (nextActAt[pid] ?? 0)) return;
+          nextActAt[pid] = now + getBotThinkDelayMs(idx);
           const b = botBoardsRef.current[pid];
           if (!b || b.gameOver) return;
           const dir = pick2048BotMove(b.grid, gs.seed, b.spawnStep);
@@ -254,7 +266,7 @@ export function Tile2048Game(_props: GameComponentProps) {
 
         return changed ? { ...curr, gameState: { ...gs, progress: nextProgress } } : null;
       });
-    }, 650);
+    }, 400);
 
     return () => clearInterval(interval);
   }, [gamePhase, isHost, mutateRoomState, room]);

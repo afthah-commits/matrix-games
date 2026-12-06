@@ -24,8 +24,9 @@ export function NpatReviewSheet({
   onConfirmNext,
 }: NpatReviewSheetProps) {
   const { sound } = useSound();
-  const outcome = computeNpatScores(gameState, players);
-  const isFinalRound = gameState.roundNumber >= gameState.settings.totalRounds;
+  const outcome = computeNpatScores(gameState, players || {});
+  const totalRounds = gameState.settings?.totalRounds ?? 5;
+  const isFinalRound = gameState.roundNumber >= totalRounds;
 
   return (
     <div className="space-y-4">
@@ -50,8 +51,8 @@ export function NpatReviewSheet({
         <div className="space-y-3 pl-9 sm:pl-10">
           {playersList.map((player) => {
             const avatar = getAvatarMeta(player.avatar);
-            const sub = gameState.submissions[player.id]?.answers;
-            const roundPts = outcome.awardedPoints[player.id] ?? 0;
+            const sub = gameState.submissions?.[player.id]?.answers;
+            const roundPts = outcome.awardedPoints?.[player.id] ?? 0;
 
             return (
               <div
@@ -72,14 +73,17 @@ export function NpatReviewSheet({
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {NPAT_CATEGORIES.map((cat) => {
-                    const word = sub?.[cat.key]?.trim() || '';
-                    const pts = outcome.cellScores[player.id]?.[cat.key] ?? 0;
+                    const rawVal = sub?.[cat.key];
+                    const word = typeof rawVal === 'string' ? rawVal.trim() : '';
+                    const pts = outcome.cellScores?.[player.id]?.[cat.key] ?? 0;
                     const overrideKey = `${player.id}:${cat.key}`;
                     const override = gameState.peerOverrides?.[overrideKey];
                     const autoValid = isValidWordForLetter(
                       word,
-                      gameState.currentLetter,
-                      gameState.settings.scriptMode
+                      gameState.currentLetter || 'A',
+                      gameState.settings?.scriptMode ?? 'english',
+                      cat.key,
+                      gameState.onlineValidated
                     );
                     const currentlyValid =
                       override !== undefined ? override && word.length > 0 : autoValid;
@@ -111,6 +115,11 @@ export function NpatReviewSheet({
                           <p className="truncate font-hand text-lg font-bold text-[#1E2433]">
                             {word || '—'}
                           </p>
+                          {word && !currentlyValid ? (
+                            <p className="mt-0.5 text-[10px] font-bold text-[#D95D39]">
+                              Not a valid {cat.label}
+                            </p>
+                          ) : null}
                         </div>
 
                         {word ? (

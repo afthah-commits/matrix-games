@@ -39,5 +39,7 @@ export interface NpatGameState {
   submissions: Record<string, NpatSubmission>;
   /** Keyed as `${playerId}:${category}`, true = forced valid, false = challenged invalid */
   peerOverrides: Record<string, boolean>;
+  /** Keyed as `${category}:${normalizedWord}`, verified via optional online Wikipedia lookup */
+  onlineValidated?: Record<string, boolean>;
   lastOutcome: NpatRoundOutcome | null;
 }

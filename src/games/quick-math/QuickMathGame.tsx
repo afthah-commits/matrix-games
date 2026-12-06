@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -82,16 +83,28 @@ export function QuickMathGame(_props: GameComponentProps) {
 
   useEffect(() => {
     if (!isHost || phase !== 'playing' || botPlayers.length === 0) return;
+    const nextActAt: Record<string, number> = {};
+    const startNow = Date.now();
+    botPlayers.forEach((b, idx) => {
+      nextActAt[b.id] = getInitialBotNextActAt(idx, startNow);
+    });
+
     const id = window.setInterval(() => {
+      const now = Date.now();
+      const dueBots = botPlayers.filter((b) => now >= (nextActAt[b.id] ?? 0));
+      if (dueBots.length === 0) return;
+
+      dueBots.forEach((b, idx) => {
+        nextActAt[b.id] = now + getBotThinkDelayMs(idx);
+      });
+
       void mutateRoomState<QuickMathGameState>((curr) => {
         let gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const now = Date.now();
         let changed = false;
 
-        for (const bot of botPlayers) {
+        for (const bot of dueBots) {
           if ((gs.frozenUntil[bot.id] ?? 0) > now) continue;
-          if (Math.random() > 0.65) continue;
           const qIdx = gs.questionIndex[bot.id] ?? 0;
           const q = generateMathQuestion(gs.seed, qIdx, gs.settings.difficulty);
           const correct = Math.random() < 0.88;
@@ -112,7 +125,7 @@ export function QuickMathGame(_props: GameComponentProps) {
           gameState: gs,
         };
       });
-    }, 1800);
+    }, 400);
 
     return () => window.clearInterval(id);
   }, [isHost, phase, botPlayers, mutateRoomState, syncScoresToRoom]);

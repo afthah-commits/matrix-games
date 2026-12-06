@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -75,32 +76,27 @@ export function WordleDuelGame(_props: GameComponentProps) {
 
   useEffect(() => {
     if (!isHost || phase !== 'playing' || botPendingIds.length === 0) return;
+    const targetBotId = botPendingIds[0];
+    const botIdx = gameState?.playerOrder.indexOf(targetBotId) ?? 0;
     const timer = window.setTimeout(() => {
       void mutateRoomState<WordleGameState>((curr) => {
         let gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        let changed = false;
-
-        for (const botId of botPendingIds) {
-          if (gs.finishedPlayers[botId] || gs.phase !== 'playing') continue;
-          const word = pickBotWordleGuess(gs, botId);
-          const bName = curr.players?.[botId]?.name ?? 'Bot';
-          const next = submitWordleGuess(gs, botId, word, bName);
-          if (next) {
-            gs = next;
-            changed = true;
-          }
-        }
-        if (!changed) return null;
+        if (gs.finishedPlayers[targetBotId]) return null;
+        const word = pickBotWordleGuess(gs, targetBotId);
+        const bName = curr.players?.[targetBotId]?.name ?? 'Bot';
+        const next = submitWordleGuess(gs, targetBotId, word, bName);
+        if (!next) return null;
+        gs = next;
         return {
           ...curr,
           players: syncScoresToRoom(curr.players, gs.scores),
           gameState: gs,
         };
       });
-    }, 3400);
+    }, getBotThinkDelayMs(Math.max(0, botIdx)));
     return () => window.clearTimeout(timer);
-  }, [isHost, phase, botPendingIds, mutateRoomState, syncScoresToRoom]);
+  }, [isHost, phase, botPendingIds, gameState?.playerOrder, mutateRoomState, syncScoresToRoom]);
 
   const handleKey = useCallback(
     async (key: string) => {

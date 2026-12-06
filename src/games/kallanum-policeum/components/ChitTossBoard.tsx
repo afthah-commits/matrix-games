@@ -18,7 +18,7 @@ export function ChitTossBoard({
   onClaimChit,
 }: ChitTossBoardProps) {
   const myClaimedChit = chits.find((c) => c.claimedBy === myPlayerId);
-  const claimedCount = chits.filter((c) => c.claimedBy !== null).length;
+  const claimedCount = chits.filter((c) => Boolean(c.claimedBy)).length;
 
   return (
     <div className="space-y-4">
@@ -51,9 +51,10 @@ export function ChitTossBoard({
               <motion.button
                 key={chit.chitIndex}
                 type="button"
+                data-chit-index={chit.chitIndex}
                 disabled={disabled}
                 onClick={() => onClaimChit(chit.chitIndex)}
-                initial={{ opacity: 0, y: -60, scale: 0.7, rotate: chit.rotation * 2 }}
+                initial={{ opacity: 0, y: -24, scale: 0.85, rotate: chit.rotation * 1.5 }}
                 animate={{
                   opacity: 1,
                   y: chit.offsetY,
@@ -63,13 +64,13 @@ export function ChitTossBoard({
                 }}
                 transition={{
                   type: 'spring',
-                  stiffness: 240,
-                  damping: 18,
-                  delay: idx * 0.06,
+                  stiffness: 260,
+                  damping: 20,
+                  delay: idx * 0.04,
                 }}
-                whileHover={!disabled ? { scale: 1.07, rotate: 0, y: -4 } : undefined}
+                whileHover={!disabled ? { scale: 1.06, rotate: 0, y: -4 } : undefined}
                 whileTap={!disabled ? { scale: 0.96 } : undefined}
-                className={`paper-chit paper-chit-crease relative flex min-h-[118px] flex-col items-center justify-center rounded-2xl p-3 text-center transition ${
+                className={`paper-chit paper-chit-crease relative z-10 flex min-h-[118px] flex-col items-center justify-center rounded-2xl p-3 text-center transition select-none ${
                   isMine
                     ? 'border-2 border-[#2E6F40] ring-4 ring-[#2E6F40]/25'
                     : owner

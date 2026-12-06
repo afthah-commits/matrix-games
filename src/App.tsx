@@ -1,5 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/layout/Navbar';
+import { RoomToast } from './components/layout/RoomToast';
 import { SettingsModal } from './components/layout/SettingsModal';
 import { RoomProvider } from './context/RoomContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -7,14 +9,24 @@ import { SoundProvider } from './context/SoundContext';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
 
+function ScrollToTopOnRoute() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+}
+
 export function App() {
   return (
     <BrowserRouter>
+      <ScrollToTopOnRoute />
       <SettingsProvider>
         <SoundProvider>
           <RoomProvider>
             <div className="notebook-paper min-h-[100dvh] flex flex-col overflow-x-hidden">
               <Navbar />
+              <RoomToast />
               <div className="flex-1">
                 <Routes>
                   <Route path="/" element={<HomePage />} />

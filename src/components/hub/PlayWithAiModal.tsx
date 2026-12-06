@@ -1,4 +1,4 @@
-import { Bot, Clock, Flame, Play, Sparkles, Users, X } from 'lucide-react';
+import { Bot, Clock, Flame, Globe, Play, Sparkles, Users, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useRoom } from '../../context/RoomContext';
 import { useSettings, type BotDifficulty, type DefaultTurnTimerPref } from '../../context/SettingsContext';
@@ -12,9 +12,10 @@ interface PlayWithAiModalProps {
   game: GameDefinition | null;
   onClose: () => void;
   onLaunched: (roomCode: string) => void;
+  onOpenRoom?: (gameId: string) => void;
 }
 
-export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalProps) {
+export function PlayWithAiModal({ game, onClose, onLaunched, onOpenRoom }: PlayWithAiModalProps) {
   const { profile, updateProfile, createAiMatchRoom } = useRoom();
   const { settings } = useSettings();
   const { sound } = useSound();
@@ -240,12 +241,27 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
           <button
             type="submit"
             disabled={starting}
+            data-start-ai-match="true"
             className="btn-tactile flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-5 py-3 font-display text-base font-bold text-white hover:bg-[#255b34]"
           >
             <Play className="h-4 w-4 fill-current" />
             <Sparkles className="h-4 w-4" />
             {starting ? 'Starting...' : `${ui.startAiMatch} (${clampedBotCount} AI)`}
           </button>
+
+          {onOpenRoom ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                onOpenRoom(game.id);
+              }}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-4 py-2 text-xs font-bold text-[#1D4E89] transition hover:bg-[#EEF4FB]"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              {isMl ? 'കൂട്ടുകാരുമൊത്ത് റൂം തുറക്കാം (Multiplayer)' : 'Play with Friends (Create Room)'}
+            </button>
+          ) : null}
         </form>
       </div>
     </div>

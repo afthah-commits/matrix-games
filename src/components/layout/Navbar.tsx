@@ -1,5 +1,5 @@
-import { ArrowLeft, Radio, Settings, Volume2, VolumeX, Wifi } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft, Globe, Radio, Settings, Volume2, VolumeX, Wifi } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useRoom } from '../../context/RoomContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
@@ -10,8 +10,10 @@ export function Navbar() {
   const { settings, openSettings } = useSettings();
   const { room, syncMode } = useRoom();
   const location = useLocation();
+  const navigate = useNavigate();
   const isInRoomRoute = location.pathname.startsWith('/room/');
   const ui = getUiText(settings.language);
+  const isMl = settings.language === 'ml';
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1E2433]/10 bg-[#FAF7F0]/90 backdrop-blur-md">
@@ -48,7 +50,7 @@ export function Navbar() {
                   Matrix Games
                 </span>
                 <span className="hidden rounded-md bg-[#E8F3EB] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2E6F40] sm:inline-block">
-                  40+
+                  50 Games
                 </span>
               </div>
               <p className="hidden text-[11px] font-medium text-[#1E2433]/60 sm:block">
@@ -59,6 +61,30 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2.5">
+          {!isInRoomRoute ? (
+            <button
+              type="button"
+              data-open-public-rooms="true"
+              onClick={() => {
+                sound.playPop();
+                if (location.pathname !== '/') {
+                  navigate('/');
+                  setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent('matrix:open-public-rooms'));
+                  }, 50);
+                } else {
+                  window.dispatchEvent(new CustomEvent('matrix:open-public-rooms'));
+                }
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#D95D39] shadow-[0_2px_0_#1E2433] transition hover:bg-[#fae9c3] sm:px-3"
+            >
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {isMl ? 'പബ്ലിക് റൂമുകൾ' : 'Public Rooms'}
+              </span>
+            </button>
+          ) : null}
+
           {room ? (
             <Link
               to={`/room/${room.code}`}

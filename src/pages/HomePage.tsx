@@ -1,13 +1,12 @@
-import { Globe, KeyRound, Search, Sparkles } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Globe, KeyRound, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ComingSoonModal } from '../components/hub/ComingSoonModal';
 import { GameCard } from '../components/hub/GameCard';
 import { GameRulesModal } from '../components/hub/GameRulesModal';
-import { HeroShowcase } from '../components/hub/HeroShowcase';
 import { JoinCreateModal } from '../components/hub/JoinCreateModal';
 import { PlayWithAiModal } from '../components/hub/PlayWithAiModal';
-import { PublicRoomsBoard } from '../components/hub/PublicRoomsBoard';
+import { PublicRoomsModal } from '../components/hub/PublicRoomsModal';
 import { GAME_CATEGORIES, GAMES_REGISTRY, getGameById } from '../config/gamesRegistry';
 import { useRoom } from '../context/RoomContext';
 import { useSettings } from '../context/SettingsContext';
@@ -26,6 +25,7 @@ export function HomePage() {
   const [previewGame, setPreviewGame] = useState<GameDefinition | null>(null);
   const [rulesGame, setRulesGame] = useState<GameDefinition | null>(null);
   const [aiModalGame, setAiModalGame] = useState<GameDefinition | null>(null);
+  const [showPublicRoomsModal, setShowPublicRoomsModal] = useState(false);
   const [entryModal, setEntryModal] = useState<{
     open: boolean;
     mode: 'create' | 'join';
@@ -39,6 +39,12 @@ export function HomePage() {
 
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
+
+  useEffect(() => {
+    const handler = () => setShowPublicRoomsModal(true);
+    window.addEventListener('matrix:open-public-rooms', handler);
+    return () => window.removeEventListener('matrix:open-public-rooms', handler);
+  }, []);
 
   const handleJoinPublicRoom = async (roomCode: string) => {
     sound.playPop();
@@ -100,21 +106,33 @@ export function HomePage() {
   };
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-      {/* Top Search & Quick Join Bar */}
-      <section className="flex flex-col gap-3 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+    <main className="mx-auto max-w-7xl space-y-3 px-2.5 py-3 sm:space-y-4 sm:px-6 sm:py-5">
+      {/* Compact Search + Quick Join Bar */}
+      <section className="flex flex-col gap-2 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E2433]/45" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E2433]/45" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={ui.searchPlaceholder}
-            className="w-full rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] py-2.5 pl-10 pr-4 text-sm font-medium text-[#1E2433] outline-none transition focus:border-[#2E6F40] focus:bg-white"
+            className="min-h-[40px] w-full rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] py-2 pl-9 pr-3 text-sm font-medium text-[#1E2433] outline-none transition focus:border-[#2E6F40] focus:bg-white"
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setShowPublicRoomsModal(true);
+            }}
+            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] px-3 py-1.5 font-display text-xs font-bold text-[#D95D39] hover:bg-[#fae9c3] sm:text-sm"
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{isMl ? 'പബ്ലിക് റൂമുകൾ' : 'Public Rooms'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -125,30 +143,16 @@ export function HomePage() {
                 gameId: featuredGame.id,
               });
             }}
-            className="btn-tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-4 py-2 font-display text-sm font-bold text-white hover:bg-[#173e6e] sm:flex-initial"
+            className="btn-tactile inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-3.5 py-1.5 font-display text-xs font-bold text-white hover:bg-[#173e6e] sm:text-sm"
           >
-            <KeyRound className="h-4 w-4" />
-            {ui.joinRoom}
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{ui.joinRoom}</span>
           </button>
         </div>
       </section>
 
-      {/* Category Filter Pills + Public Rooms Jump Pill */}
-      <section className="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => {
-            sound.playPop();
-            document
-              .getElementById('public-rooms-board')
-              ?.scrollIntoView({ behavior: 'smooth' });
-          }}
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border-2 border-[#1E2433] bg-[#FDF5E2] px-4 py-1.5 font-display text-xs font-bold text-[#D95D39] shadow-[0_3px_0_#1E2433] transition hover:bg-[#fae9c3] sm:text-sm"
-        >
-          <Globe className="h-3.5 w-3.5" />
-          {ui.publicRoomsNav}
-        </button>
-
+      {/* Category Filter Pills */}
+      <section className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {GAME_CATEGORIES.map((category) => {
           const active = selectedCategory === category;
           const label = CATEGORY_LABELS[category]?.[settings.language] ?? category;
@@ -160,9 +164,9 @@ export function HomePage() {
                 sound.playPop();
                 setSelectedCategory(category);
               }}
-              className={`min-h-[38px] shrink-0 rounded-full border-2 px-4 py-1.5 font-display text-xs font-bold transition sm:text-sm ${
+              className={`min-h-[34px] shrink-0 rounded-full border-2 px-3 py-1 font-display text-xs font-bold transition ${
                 active
-                  ? 'border-[#1E2433] bg-[#2E6F40] text-white shadow-[0_3px_0_#1E2433]'
+                  ? 'border-[#1E2433] bg-[#2E6F40] text-white shadow-[0_2px_0_#1E2433]'
                   : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/75 hover:border-[#1E2433]/35'
               }`}
             >
@@ -172,51 +176,15 @@ export function HomePage() {
         })}
       </section>
 
-      {/* Featured Flagship Hero */}
-      {selectedCategory === 'All' && !query.trim() ? (
-        <>
-          <HeroShowcase
-            game={featuredGame}
-            onCreateRoom={(gameId) => {
-              sound.playPop();
-              setEntryModal({ open: true, mode: 'create', gameId });
-            }}
-            onPlayWithAi={(g) => {
-              sound.playPop();
-              setAiModalGame(g);
-            }}
-            onJoinRoom={() => {
-              sound.playPop();
-              setEntryModal({
-                open: true,
-                mode: 'join',
-                gameId: featuredGame.id,
-              });
-            }}
-          />
-
-          <PublicRoomsBoard
-            onJoinPublicRoom={handleJoinPublicRoom}
-            onQuick1v1Match={handleQuick1v1}
-          />
-        </>
-      ) : null}
-
-      {/* Scalable Games Grid */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#D95D39]">
-              <Sparkles className="h-3.5 w-3.5" />
-              {ui.collectionTag}
-            </span>
-            <h2 className="font-display text-2xl font-bold text-[#1E2433]">
-              {ui.pickBenchGame}
-            </h2>
-          </div>
-          <p className="font-hand text-lg font-bold text-[#1D4E89]">
-            {filteredGames.length} {isMl ? 'ഗെയിമുകൾ' : `game${filteredGames.length === 1 ? '' : 's'} shown`}
-          </p>
+      {/* Compact Multi-Column Games Grid Right at the Top */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h1 className="font-display text-base font-bold text-[#1E2433] sm:text-xl">
+            {ui.pickBenchGame}
+          </h1>
+          <span className="rounded-full bg-[#E8F3EB] px-2.5 py-0.5 font-display text-xs font-bold text-[#2E6F40]">
+            {filteredGames.length} {isMl ? 'ഗെയിമുകൾ' : 'Games'}
+          </span>
         </div>
 
         {filteredGames.length === 0 ? (
@@ -242,7 +210,7 @@ export function HomePage() {
             </button>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 xl:grid-cols-5">
             {filteredGames.map((game) => (
               <GameCard
                 key={game.id}
@@ -263,6 +231,13 @@ export function HomePage() {
       </section>
 
       {/* Modals */}
+      <PublicRoomsModal
+        isOpen={showPublicRoomsModal}
+        onClose={() => setShowPublicRoomsModal(false)}
+        onJoinPublicRoom={handleJoinPublicRoom}
+        onQuick1v1Match={handleQuick1v1}
+      />
+
       <ComingSoonModal game={previewGame} onClose={() => setPreviewGame(null)} />
 
       <GameRulesModal
@@ -281,6 +256,10 @@ export function HomePage() {
         onLaunched={(code) => {
           setAiModalGame(null);
           navigate(`/room/${code}`);
+        }}
+        onOpenRoom={(gameId) => {
+          setAiModalGame(null);
+          setEntryModal({ open: true, mode: 'create', gameId });
         }}
       />
 

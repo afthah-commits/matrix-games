@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -117,7 +118,7 @@ export function WordChainGame(_props: GameComponentProps) {
     const activeBot = room.players[activeId];
     if (!activeBot?.isBot) return;
 
-    const delay = 1100 + Math.floor(Math.random() * 900);
+    const delay = getBotThinkDelayMs(gameState.currentTurnIndex);
     const t = setTimeout(() => {
       const word = pickWordChainBotWord(gameState.requiredLetter, gameState.usedWords);
       if (word) {

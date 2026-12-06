@@ -5,6 +5,7 @@ interface GameThumbnailProps {
   accentColor: string;
   badgeBg: string;
   icon: string;
+  compact?: boolean;
 }
 
 export function GameThumbnail({
@@ -12,6 +13,7 @@ export function GameThumbnail({
   accentColor,
   badgeBg,
   icon,
+  compact = false,
 }: GameThumbnailProps) {
   let scene: ReactNode = null;
 
@@ -921,10 +923,15 @@ export function GameThumbnail({
   }
 
   return (
-    <div className="relative aspect-[2/1] w-full overflow-hidden rounded-xl border-2 border-[#1E2433]/15 bg-[#FAF7F0]">
+    <div
+      className={`relative w-full overflow-hidden rounded-xl border-2 border-[#1E2433]/15 bg-[#FAF7F0] ${
+        compact ? 'aspect-[4/3]' : 'aspect-[2/1]'
+      }`}
+    >
       <svg
         viewBox="0 0 240 120"
-        className="h-full w-full object-cover"
+        preserveAspectRatio="xMidYMid slice"
+        className="h-full w-full"
         aria-hidden="true"
       >
         {scene}

@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -92,7 +93,21 @@ export function TowerStackerGame(_props: GameComponentProps) {
 
   useEffect(() => {
     if (!isHost || phase !== 'playing' || botIds.length === 0) return;
+    const nextActAt: Record<string, number> = {};
+    const startNow = Date.now();
+    botIds.forEach((id, idx) => {
+      nextActAt[id] = getInitialBotNextActAt(idx, startNow);
+    });
+
     const id = window.setInterval(() => {
+      const now = Date.now();
+      const dueIds = botIds.filter((bId) => now >= (nextActAt[bId] ?? 0));
+      if (dueIds.length === 0) return;
+
+      dueIds.forEach((bId, idx) => {
+        nextActAt[bId] = now + getBotThinkDelayMs(idx);
+      });
+
       void mutateRoomState<TowerStackerGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
@@ -100,7 +115,7 @@ export function TowerStackerGame(_props: GameComponentProps) {
         const nextFinished = { ...gs.finished };
         const nextScores = { ...gs.scores };
 
-        for (const bId of botIds) {
+        for (const bId of dueIds) {
           if (nextFinished[bId]) continue;
           const missChance = gs.settings.speed === 'turbo' ? 0.14 : 0.08;
           if (Math.random() < missChance && (nextHeights[bId] ?? 1) > 4) {
@@ -132,7 +147,7 @@ export function TowerStackerGame(_props: GameComponentProps) {
           },
         };
       });
-    }, 1500);
+    }, 400);
     return () => window.clearInterval(id);
   }, [isHost, phase, botIds, mutateRoomState, syncScoresToRoom]);
 

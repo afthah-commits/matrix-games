@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -88,7 +89,7 @@ export function MatchstickNimGame(_props: GameComponentProps) {
     const timer = window.setTimeout(() => {
       const mv = pickNimBotMove(gameState);
       void submitTake(mv.rowIdx, mv.count, activePlayer.id);
-    }, 800);
+    }, getBotThinkDelayMs(turnIdx ?? 0));
     return () => window.clearTimeout(timer);
   }, [isHost, phase, turnIdx, activePlayer, gameState, submitTake]);
 

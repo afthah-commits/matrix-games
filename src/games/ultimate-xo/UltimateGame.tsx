@@ -5,6 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -75,7 +76,7 @@ export function UltimateGame(_props: GameComponentProps) {
     const t = setTimeout(() => {
       const move = pickUltimateBotMove(gameState, turnId);
       if (move) handlePlayCell(move.boardIdx, move.cellIdx, turnId);
-    }, 650);
+    }, getBotThinkDelayMs(gameState.currentTurn));
 
     return () => clearTimeout(t);
   }, [gameState, handlePlayCell, isHost, room]);
