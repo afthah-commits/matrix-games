@@ -193,15 +193,17 @@ export function KappalGame(_props: GameComponentProps) {
   const activeCaptainId = gameState.currentTurn === 0 ? p1Id : p2Id;
   const isMyTurn = isCaptain && activeCaptainId === profile.id;
 
-  const myFleet = gameState.fleets[profile.id];
-  const enemyFleet = gameState.fleets[enemyId];
+  const myFleet = gameState.fleets?.[profile.id];
+  const enemyFleet = gameState.fleets?.[enemyId];
+  const myShips = myFleet?.ships ?? [];
+  const enemyShips = enemyFleet?.ships ?? [];
   const templates = FLEET_TEMPLATES[gameState.settings.gridSize];
-  const nextShipToPlace = myFleet ? templates[myFleet.ships.length] : undefined;
+  const nextShipToPlace = myFleet ? templates[myShips.length] : undefined;
 
   const handlePlaceNextShip = (r: number, c: number) => {
     if (!myFleet || myFleet.ready || !nextShipToPlace) return;
     const cells = canPlaceShip(
-      myFleet.ships,
+      myShips,
       r,
       c,
       nextShipToPlace.length,
@@ -213,7 +215,7 @@ export function KappalGame(_props: GameComponentProps) {
       return;
     }
     sound.playPop();
-    commitFleet([...myFleet.ships, { ...nextShipToPlace, cells }], false);
+    commitFleet([...myShips, { ...nextShipToPlace, cells }], false);
   };
 
   return (
@@ -445,7 +447,7 @@ export function KappalGame(_props: GameComponentProps) {
               {isCaptain && enemyFleet ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3.5 py-2 text-xs">
                   <span className="font-bold text-[#1D4E89]">Enemy Ships:</span>
-                  {enemyFleet.ships.map((s) => {
+                  {enemyShips.map((s) => {
                     const sunk = isShipSunk(s, enemyFleet.shotsReceived || {});
                     return (
                       <span

@@ -1,7 +1,7 @@
-import { RotateCcw, Settings2, ShieldAlert, Sparkles, Timer, Users } from 'lucide-react';
-import { useState } from 'react';
+import { Minus, Plus, RotateCcw, Settings2, ShieldAlert, Sparkles, Timer, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useSound } from '../../../context/SoundContext';
-import { getPresetRoles } from '../presets';
+import { buildCustomRoles, getPresetRoles } from '../presets';
 import type { KallanSettings, RoleDefinition } from '../types';
 
 interface HostRulesPanelProps {
@@ -20,23 +20,63 @@ export function HostRulesPanel({
 
   const [totalRounds, setTotalRounds] = useState<3 | 5 | 10>(5);
   const [turnSeconds, setTurnSeconds] = useState<15 | 30 | 45>(30);
-  const [twoThievesMode, setTwoThievesMode] = useState<boolean>(effectiveCount >= 6);
+  const [thiefCount, setThiefCount] = useState<number>(() => (effectiveCount >= 6 ? 2 : 1));
+  const [policeCount, setPoliceCount] = useState<number>(1);
+  const [includeKing, setIncludeKing] = useState<boolean>(true);
+  const [includeMinister, setIncludeMinister] = useState<boolean>(true);
   const [roles, setRoles] = useState<RoleDefinition[]>(() =>
-    getPresetRoles(effectiveCount, effectiveCount >= 6)
+    buildCustomRoles(effectiveCount, {
+      thiefCount: effectiveCount >= 6 ? 2 : 1,
+      policeCount: 1,
+      includeKing: true,
+      includeMinister: true,
+    })
   );
   const [showRoleEditor, setShowRoleEditor] = useState(false);
 
-  const handleToggleTwoThieves = () => {
-    if (effectiveCount < 4 || !isHost) return;
+  const maxPolice = effectiveCount >= 5 ? 2 : 1;
+  const maxThieves = Math.max(1, Math.min(4, effectiveCount - Math.min(policeCount, maxPolice) - 1));
+
+  useEffect(() => {
+    const nextPolice = Math.max(1, Math.min(maxPolice, policeCount));
+    const nextMaxThieves = Math.max(1, Math.min(4, effectiveCount - nextPolice - 1));
+    const nextThieves = Math.max(1, Math.min(nextMaxThieves, thiefCount));
+    if (nextPolice !== policeCount) setPoliceCount(nextPolice);
+    if (nextThieves !== thiefCount) setThiefCount(nextThieves);
+    setRoles(
+      buildCustomRoles(effectiveCount, {
+        thiefCount: nextThieves,
+        policeCount: nextPolice,
+        includeKing,
+        includeMinister,
+      })
+    );
+  }, [effectiveCount, maxPolice, policeCount, thiefCount, includeKing, includeMinister]);
+
+  const handleThiefStep = (delta: number) => {
+    if (!isHost) return;
+    const next = Math.max(1, Math.min(maxThieves, thiefCount + delta));
+    if (next === thiefCount) return;
     sound.playPop();
-    const next = !twoThievesMode;
-    setTwoThievesMode(next);
-    setRoles(getPresetRoles(effectiveCount, next));
+    setThiefCount(next);
+  };
+
+  const handlePoliceStep = (delta: number) => {
+    if (!isHost) return;
+    const next = Math.max(1, Math.min(maxPolice, policeCount + delta));
+    if (next === policeCount) return;
+    sound.playPop();
+    setPoliceCount(next);
   };
 
   const handleResetPreset = () => {
     sound.playPop();
-    setRoles(getPresetRoles(effectiveCount, twoThievesMode));
+    const defaultThieves = effectiveCount >= 8 ? 3 : effectiveCount >= 6 ? 2 : 1;
+    setThiefCount(defaultThieves);
+    setPoliceCount(1);
+    setIncludeKing(true);
+    setIncludeMinister(true);
+    setRoles(getPresetRoles(effectiveCount, defaultThieves >= 2));
   };
 
   const handleRoleLabelChange = (idx: number, label: string) => {
@@ -128,37 +168,129 @@ export function HostRulesPanel({
         </div>
       </div>
 
-      {/* Two Thieves Mode */}
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] p-3.5">
-        <div>
+      {/* Role Count Customizer (Thief, Police, King, Minister) */}
+      <div className="mt-4 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <ShieldAlert className="h-4 w-4 text-[#D95D39]" />
             <span className="font-display text-sm font-bold text-[#1E2433]">
-              Two Thieves Mode
+              Chit Role Customizer
             </span>
           </div>
-          <p className="text-xs text-[#1E2433]/65">
-            {effectiveCount < 4
-              ? 'Requires 4+ players to deploy multiple Kallans.'
-              : 'Police must catch all Kallans for full points!'}
-          </p>
+          <span className="font-ml text-[11px] font-bold text-[#2E6F40]">
+            കള്ളന്മാരുടെ എണ്ണം ക്രമീകരിക്കാം
+          </span>
         </div>
 
-        <button
-          type="button"
-          disabled={!isHost || effectiveCount < 4}
-          onClick={handleToggleTwoThieves}
-          className={`relative h-7 w-13 shrink-0 rounded-full border-2 border-[#1E2433] transition-colors ${
-            twoThievesMode && effectiveCount >= 4 ? 'bg-[#D95D39]' : 'bg-[#E5E0D5]'
-          } disabled:opacity-50`}
-          aria-label="Toggle Two Thieves Mode"
-        >
-          <span
-            className={`block h-5 w-5 rounded-full border border-[#1E2433] bg-white transition-transform ${
-              twoThievesMode && effectiveCount >= 4 ? 'translate-x-6' : 'translate-x-0.5'
-            }`}
-          />
-        </button>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          {/* Thief Count Stepper (1 - 4) */}
+          <div className="flex items-center justify-between rounded-xl border border-[#1E2433]/15 bg-white px-2.5 py-2">
+            <div className="min-w-0">
+              <p className="font-display text-xs font-bold text-[#D95D39]">🕵️ Thieves</p>
+              <p className="text-[10px] font-semibold text-[#1E2433]/55">1–{maxThieves} Kallan</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!isHost || thiefCount <= 1}
+                onClick={() => handleThiefStep(-1)}
+                aria-label="Decrease thieves"
+                data-testid="kallan-thief-dec"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433] active:scale-95 disabled:opacity-40"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span
+                data-testid="kallan-thief-count"
+                className="w-5 text-center font-display text-sm font-bold text-[#1E2433]"
+              >
+                {thiefCount}
+              </span>
+              <button
+                type="button"
+                disabled={!isHost || thiefCount >= maxThieves}
+                onClick={() => handleThiefStep(1)}
+                aria-label="Increase thieves"
+                data-testid="kallan-thief-inc"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433] active:scale-95 disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Police Count Stepper (1 - 2) */}
+          <div className="flex items-center justify-between rounded-xl border border-[#1E2433]/15 bg-white px-2.5 py-2">
+            <div className="min-w-0">
+              <p className="font-display text-xs font-bold text-[#1D4E89]">🚔 Police</p>
+              <p className="text-[10px] font-semibold text-[#1E2433]/55">1–{maxPolice} Cops</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!isHost || policeCount <= 1}
+                onClick={() => handlePoliceStep(-1)}
+                aria-label="Decrease police"
+                data-testid="kallan-police-dec"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433] active:scale-95 disabled:opacity-40"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span
+                data-testid="kallan-police-count"
+                className="w-5 text-center font-display text-sm font-bold text-[#1E2433]"
+              >
+                {policeCount}
+              </span>
+              <button
+                type="button"
+                disabled={!isHost || policeCount >= maxPolice}
+                onClick={() => handlePoliceStep(1)}
+                aria-label="Increase police"
+                data-testid="kallan-police-inc"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433] active:scale-95 disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* King & Minister Toggles */}
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!isHost}
+            onClick={() => {
+              sound.playPop();
+              setIncludeKing((k) => !k);
+            }}
+            data-testid="kallan-toggle-king"
+            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-bold transition ${
+              includeKing
+                ? 'border-[#1E2433] bg-[#FFF4CE] text-[#1E2433]'
+                : 'border-[#1E2433]/15 bg-white text-[#1E2433]/55'
+            } disabled:opacity-60`}
+          >
+            👑 King (രാജാവ്): {includeKing ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            disabled={!isHost}
+            onClick={() => {
+              sound.playPop();
+              setIncludeMinister((m) => !m);
+            }}
+            data-testid="kallan-toggle-minister"
+            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-bold transition ${
+              includeMinister
+                ? 'border-[#1E2433] bg-[#E7F0FA] text-[#1D4E89]'
+                : 'border-[#1E2433]/15 bg-white text-[#1E2433]/55'
+            } disabled:opacity-60`}
+          >
+            📜 Minister (മന്ത്രി): {includeMinister ? 'ON' : 'OFF'}
+          </button>
+        </div>
       </div>
 
       {/* Role Deck Preview & Customizer */}
@@ -253,7 +385,7 @@ export function HostRulesPanel({
               onStartMatch({
                 totalRounds,
                 turnSeconds,
-                twoThievesMode: twoThievesMode && effectiveCount >= 4,
+                twoThievesMode: thiefCount >= 2,
                 customRoles: roles,
               });
             }}

@@ -198,9 +198,13 @@ export function HandCricketGame(_props: GameComponentProps) {
     [mutateRoomState, profile.id, sound]
   );
 
+  const hcPhase = gameState?.phase;
+  const hcInnings = gameState?.inningsNumber;
+  const hcLastBallNum = gameState?.lastBall?.ballNumber;
+
   // Host advances clash-reveal -> next ball / innings-break / match-summary (and commits match points)
   useEffect(() => {
-    if (!isHost || !gameState || gameState.phase !== 'clash-reveal') return;
+    if (!isHost || hcPhase !== 'clash-reveal') return;
     const timer = setTimeout(() => {
       mutateRoomState<HandCricketGameState>((curr) => {
         const gs = curr.gameState;
@@ -235,13 +239,13 @@ export function HandCricketGame(_props: GameComponentProps) {
           gameState: nextGs,
         };
       });
-    }, 3500);
+    }, 2400);
     return () => clearTimeout(timer);
-  }, [gameState, isHost, mutateRoomState]);
+  }, [hcPhase, hcInnings, hcLastBallNum, isHost, mutateRoomState]);
 
-  // Host transitions innings-break -> 2nd innings batting after 3.5s
+  // Host transitions innings-break -> 2nd innings batting after 2.6s
   useEffect(() => {
-    if (!isHost || !gameState || gameState.phase !== 'innings-break') return;
+    if (!isHost || hcPhase !== 'innings-break') return;
     const timer = setTimeout(() => {
       mutateRoomState<HandCricketGameState>((curr) => {
         const gs = curr.gameState;
@@ -263,20 +267,23 @@ export function HandCricketGame(_props: GameComponentProps) {
           },
         };
       });
-    }, 3500);
+    }, 2600);
     return () => clearTimeout(timer);
-  }, [gameState, isHost, mutateRoomState]);
+  }, [hcPhase, isHost, mutateRoomState]);
 
   // 10-second shot clock during batting & auto-pick on timeout
+  const hcShotClock = gameState?.shotClockEndsAt ?? null;
+  const hcBatterId = gameState?.batterId ?? null;
+  const hcBowlerId = gameState?.bowlerId ?? null;
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'batting' || !gameState.shotClockEndsAt) return;
+    if (hcPhase !== 'batting' || !hcShotClock) return;
 
     const tick = () => {
-      const rem = Math.max(0, Math.ceil((gameState.shotClockEndsAt! - Date.now()) / 1000));
+      const rem = Math.max(0, Math.ceil((hcShotClock - Date.now()) / 1000));
       setSecondsLeft(rem);
 
-      if (rem <= 0 && isHost && gameState.batterId && gameState.bowlerId) {
-        if (Date.now() < (gameState.shotClockEndsAt || 0) - 300) return;
+      if (rem <= 0 && isHost && hcBatterId && hcBowlerId) {
+        if (Date.now() < hcShotClock - 300) return;
         mutateRoomState<HandCricketGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'batting' || !gs.batterId || !gs.bowlerId) return null;
@@ -297,7 +304,7 @@ export function HandCricketGame(_props: GameComponentProps) {
     tick();
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
-  }, [gameState, isHost, mutateRoomState]);
+  }, [hcPhase, hcShotClock, hcBatterId, hcBowlerId, isHost, mutateRoomState]);
 
   // Practice Bot automation (executed by Host)
   useEffect(() => {

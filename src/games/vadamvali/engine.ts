@@ -3,6 +3,19 @@ import type { VadamvaliGameState, VadamvaliSettings, VadamvaliTeam } from './typ
 
 export function autoBalanceTeams(players: Player[]): Record<string, VadamvaliTeam> {
   const assignments: Record<string, VadamvaliTeam> = {};
+  const humans = players.filter((p) => !p.isBot);
+  const bots = players.filter((p) => p.isBot);
+
+  // Solo human vs AI: human is always Banana Team and ALL bots are Laterite rivals
+  // so bots never pull the rope for an idle human!
+  if (humans.length === 1 && bots.length >= 1) {
+    assignments[humans[0].id] = 'banana';
+    bots.forEach((b) => {
+      assignments[b.id] = 'laterite';
+    });
+    return assignments;
+  }
+
   players.forEach((p, idx) => {
     assignments[p.id] = idx % 2 === 0 ? 'banana' : 'laterite';
   });
@@ -54,7 +67,7 @@ export function applyRopePull(
   const teamMembers = Object.values(state.settings.teamAssignments).filter(
     (t) => t === team
   ).length;
-  const baseStep = Math.max(2.6, 5.2 / Math.max(1, Math.sqrt(teamMembers)));
+  const baseStep = Math.max(2.0, 4.2 / Math.max(1, Math.sqrt(teamMembers)));
   const delta = baseStep * powerMultiplier * (team === 'banana' ? -1 : 1);
   const nextOffset = Math.max(-100, Math.min(100, state.ropeOffset + delta));
 

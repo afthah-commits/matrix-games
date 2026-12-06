@@ -422,10 +422,11 @@ export function VarayumGame(_props: GameComponentProps) {
 
                 {isDrawer ? (
                   <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                    {gameState.wordChoices.map((choice) => (
+                    {(gameState.wordChoices ?? []).map((choice) => (
                       <button
                         key={choice.word}
                         type="button"
+                        data-varayum-word="true"
                         onClick={() => handlePickWord(choice)}
                         className="btn-tactile min-h-[76px] rounded-2xl border-2 border-[#1E2433] bg-[#FDF5E2] p-3 text-left hover:bg-[#fae9c3]"
                       >
@@ -448,7 +449,7 @@ export function VarayumGame(_props: GameComponentProps) {
                       Hint: {gameState.activePrompt.hint}
                     </span>
                     <span className="font-bold text-[#1D4E89]">
-                      {gameState.guessedPlayerIds.length} guessed!
+                      {(gameState.guessedPlayerIds ?? []).length} guessed!
                     </span>
                   </div>
                 ) : null}
@@ -494,9 +495,9 @@ export function VarayumGame(_props: GameComponentProps) {
                     </p>
                   )}
 
-                  {gameState.guesses.length > 0 ? (
+                  {(gameState.guesses ?? []).length > 0 ? (
                     <div className="mt-2.5 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-                      {gameState.guesses.slice(-8).map((g) => (
+                      {(gameState.guesses ?? []).slice(-8).map((g) => (
                         <span
                           key={g.id}
                           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${

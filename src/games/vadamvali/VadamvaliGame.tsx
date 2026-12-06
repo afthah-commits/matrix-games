@@ -64,7 +64,7 @@ export function VadamvaliGame(_props: GameComponentProps) {
     tick();
     const interval = setInterval(tick, 150);
     return () => clearInterval(interval);
-  }, [gameState, isHost, mutateRoomState]);
+  }, [gameState?.phase, gameState?.countdownEndsAt, isHost, mutateRoomState]);
 
   // Round win / Match win celebration & scoreboard commit
   useEffect(() => {
@@ -119,20 +119,27 @@ export function VadamvaliGame(_props: GameComponentProps) {
     [mutateRoomState, profile.id]
   );
 
-  // Practice Bots tap at realistic human intervals during pulling phase
+  const vPhase = gameState?.phase;
+  const vMode = gameState?.settings.mode;
+  const botIdsKey = playersList
+    .filter((p) => p.isBot)
+    .map((p) => p.id)
+    .join(',');
+
+  // Practice Bots tap at realistic human intervals during pulling phase (only on their assigned rival team)
   useEffect(() => {
-    if (!isHost || !gameState || gameState.phase !== 'pulling') return;
-    const bots = playersList.filter((p) => p.isBot);
-    if (bots.length === 0) return;
+    if (!isHost || vPhase !== 'pulling' || !botIdsKey) return;
+    const botIds = botIdsKey.split(',').filter(Boolean);
+    if (botIds.length === 0) return;
 
     const interval = setInterval(() => {
-      const bot = bots[Math.floor(Math.random() * bots.length)];
-      const mult = gameState.settings.mode === 'rhythm' ? 0.9 + Math.random() * 0.9 : 1;
-      handlePull(bot.id, mult);
-    }, 340);
+      const botId = botIds[Math.floor(Math.random() * botIds.length)];
+      const mult = vMode === 'rhythm' ? 0.9 + Math.random() * 0.7 : 1;
+      handlePull(botId, mult);
+    }, 380);
 
     return () => clearInterval(interval);
-  }, [gameState, handlePull, isHost, playersList]);
+  }, [botIdsKey, handlePull, isHost, vMode, vPhase]);
 
   const handleNextRound = useCallback(async () => {
     sound.playPaperRustle();

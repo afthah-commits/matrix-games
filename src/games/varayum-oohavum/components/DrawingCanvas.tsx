@@ -54,22 +54,23 @@ export function DrawingCanvas({
     ctx.fillRect(0, 0, rect.width, rect.height);
 
     const drawStroke = (s: DrawingStroke) => {
-      if (s.points.length === 0) return;
+      const pts = s.points ?? [];
+      if (pts.length === 0) return;
       ctx.strokeStyle = s.color;
       ctx.lineWidth = s.width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
 
-      if (s.points.length === 1) {
-        const pt = s.points[0];
+      if (pts.length === 1) {
+        const pt = pts[0];
         ctx.arc(pt.x * rect.width, pt.y * rect.height, s.width / 2, 0, Math.PI * 2);
         ctx.fillStyle = s.color;
         ctx.fill();
         return;
       }
 
-      s.points.forEach((pt, idx) => {
+      pts.forEach((pt, idx) => {
         const px = pt.x * rect.width;
         const py = pt.y * rect.height;
         if (idx === 0) ctx.moveTo(px, py);

@@ -187,7 +187,7 @@ export function WordChainGame(_props: GameComponentProps) {
               Word Chain (Anthakshari)
             </p>
             <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              Chain Length: {gameState.chainHistory.length + 1} words
+              Chain Length: {(gameState.chainHistory ?? []).length + 1} words
             </p>
           </div>
         </div>
@@ -326,13 +326,13 @@ export function WordChainGame(_props: GameComponentProps) {
             </div>
 
             {/* Chain History Pills */}
-            {gameState.chainHistory.length > 0 ? (
+            {(gameState.chainHistory ?? []).length > 0 ? (
               <div className="rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] p-3.5">
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#1E2433]/60">
                   Recent Chain
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {gameState.chainHistory.slice(-14).map((item, idx) => (
+                  {(gameState.chainHistory ?? []).slice(-14).map((item, idx) => (
                     <span
                       key={`${item.word}-${idx}`}
                       className="rounded-full border border-[#1E2433]/10 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"

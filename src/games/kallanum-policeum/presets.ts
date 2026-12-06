@@ -140,3 +140,70 @@ export function getPresetRoles(
     makeRole('kallan', '3', '3'),
   ];
 }
+
+export interface CustomDeckOptions {
+  thiefCount: number;
+  policeCount: number;
+  includeKing: boolean;
+  includeMinister: boolean;
+}
+
+/**
+ * Builds a role deck honoring exact Host counts for Thieves (1-4), Police (1-2),
+ * and King / Minister toggles while always matching `playerCount` (3..8).
+ */
+export function buildCustomRoles(
+  playerCount: number,
+  options: CustomDeckOptions
+): RoleDefinition[] {
+  const count = Math.max(3, Math.min(8, playerCount));
+  const safePolice = Math.max(1, Math.min(count >= 5 ? 2 : 1, options.policeCount));
+  const maxThieves = Math.max(1, Math.min(4, count - safePolice - 1));
+  const safeThieves = Math.max(1, Math.min(maxThieves, options.thiefCount));
+
+  const roles: RoleDefinition[] = [];
+
+  for (let i = 1; i <= safePolice; i += 1) {
+    roles.push(
+      safePolice === 1 ? makeRole('police') : makeRole('police', String(i), String(i))
+    );
+  }
+
+  for (let i = 1; i <= safeThieves; i += 1) {
+    roles.push(
+      safeThieves === 1 ? makeRole('kallan') : makeRole('kallan', String(i), String(i))
+    );
+  }
+
+  const royalSlots = count - roles.length;
+  const royalPool: RoleDefinition[] = [];
+  if (options.includeKing) royalPool.push(makeRole('rajavu'));
+  royalPool.push(makeRole('rani'));
+  if (options.includeMinister) royalPool.push(makeRole('manthri'));
+  royalPool.push(makeRole('senapathi'));
+
+  // Extra noble/helper slots if 7-8 players with only 1 thief
+  const extraNobles: Array<{ label: string; ml: string; emoji: string; pts: number }> = [
+    { label: 'Thalavai', ml: 'തലവൻ', emoji: '⚔️', pts: 350 },
+    { label: 'Kaval', ml: 'കാവൽ', emoji: '🏮', pts: 300 },
+    { label: 'Doothan', ml: 'ദൂതൻ', emoji: '🕊️', pts: 250 },
+  ];
+
+  for (let i = 0; i < royalSlots; i += 1) {
+    if (i < royalPool.length) {
+      roles.push(royalPool[i]);
+    } else {
+      const extra = extraNobles[(i - royalPool.length) % extraNobles.length];
+      roles.push({
+        id: `royal_extra_${i + 1}`,
+        label: extra.label,
+        malayalamLabel: extra.ml,
+        emoji: extra.emoji,
+        points: extra.pts,
+        kind: 'royal',
+      });
+    }
+  }
+
+  return roles;
+}

@@ -120,10 +120,11 @@ export function KattakaliBoard({
               y1={edge.y1}
               x2={edge.x2}
               y2={edge.y2}
-              stroke="rgba(29, 78, 137, 0.14)"
-              strokeWidth={2}
+              stroke="rgba(29, 78, 137, 0.2)"
+              strokeWidth={2.5}
               strokeDasharray="4 4"
               strokeLinecap="round"
+              pointerEvents="none"
             />
           );
         })}
@@ -131,7 +132,7 @@ export function KattakaliBoard({
         {/* Claimed Ink Strokes + Hover Preview */}
         {allEdges.map((edge) => {
           const claimedBy = gameState.edges?.[edge.key];
-          const ownerMeta = claimedBy ? gameState.playerMeta[claimedBy] : null;
+          const ownerMeta = claimedBy ? gameState.playerMeta?.[claimedBy] : null;
           const isHovered = !claimedBy && isMyTurn && hoveredEdge === edge.key;
           const isLast = gameState.lastEdgeKey === edge.key;
 
@@ -149,6 +150,7 @@ export function KattakaliBoard({
                   stroke={ownerMeta.pen.hex}
                   strokeWidth={isLast ? strokeWidth + 1.5 : strokeWidth}
                   strokeLinecap="round"
+                  pointerEvents="none"
                 />
               ) : isHovered ? (
                 <line
@@ -157,41 +159,67 @@ export function KattakaliBoard({
                   x2={edge.x2}
                   y2={edge.y2}
                   stroke={activeColor}
-                  strokeOpacity={0.45}
+                  strokeOpacity={0.55}
                   strokeWidth={strokeWidth}
                   strokeLinecap="round"
+                  pointerEvents="none"
                 />
               ) : null}
 
-              {/* Generous invisible touch target */}
-              {!ownerMeta ? (
+              {/* Generous 2D rectangular touch target between adjacent dots */}
+              {!ownerMeta ? (() => {
+                const hit = Math.max(hitWidth, n === 8 ? 28 : n === 6 ? 34 : 42);
+                const isH = edge.y1 === edge.y2;
+                const xMin = Math.min(edge.x1, edge.x2);
+                const yMin = Math.min(edge.y1, edge.y2);
+                const rx = isH ? xMin : xMin - hit / 2;
+                const ry = isH ? yMin - hit / 2 : yMin;
+                const rw = isH ? Math.max(12, Math.abs(edge.x2 - edge.x1)) : hit;
+                const rh = isH ? hit : Math.max(12, Math.abs(edge.y2 - edge.y1));
+                return (
+                  <rect
+                    x={rx}
+                    y={ry}
+                    width={rw}
+                    height={rh}
+                    rx={hit / 2}
+                    fill="rgba(0,0,0,0.001)"
+                    pointerEvents="all"
+                    data-edge-key={edge.key}
+                    data-claimed="false"
+                    className={isMyTurn ? 'cursor-pointer' : 'cursor-default'}
+                    style={{ touchAction: 'manipulation' }}
+                    onPointerEnter={() => {
+                      if (isMyTurn) setHoveredEdge(edge.key);
+                    }}
+                    onPointerLeave={() => {
+                      if (hoveredEdge === edge.key) setHoveredEdge(null);
+                    }}
+                    onClick={() => {
+                      if (!isMyTurn) return;
+                      setHoveredEdge(null);
+                      onDrawEdge(edge.key);
+                    }}
+                  />
+                );
+              })() : (
                 <line
                   x1={edge.x1}
                   y1={edge.y1}
                   x2={edge.x2}
                   y2={edge.y2}
                   stroke="transparent"
-                  strokeWidth={hitWidth}
-                  strokeLinecap="round"
-                  className={isMyTurn ? 'cursor-pointer' : 'cursor-default'}
-                  onPointerEnter={() => {
-                    if (isMyTurn) setHoveredEdge(edge.key);
-                  }}
-                  onPointerLeave={() => {
-                    if (hoveredEdge === edge.key) setHoveredEdge(null);
-                  }}
-                  onClick={() => {
-                    if (!isMyTurn) return;
-                    setHoveredEdge(null);
-                    onDrawEdge(edge.key);
-                  }}
+                  strokeWidth={2}
+                  pointerEvents="none"
+                  data-edge-key={edge.key}
+                  data-claimed="true"
                 />
-              ) : null}
+              )}
             </g>
           );
         })}
 
-        {/* Crisp Ink Dots */}
+        {/* Crisp Ink Dots (non-blocking so taps near dots hit adjacent edge!) */}
         {Array.from({ length: n + 1 }).map((_, r) =>
           Array.from({ length: n + 1 }).map((__, c) => (
             <circle
@@ -200,6 +228,7 @@ export function KattakaliBoard({
               cy={padding + r * cellSize}
               r={dotRadius}
               fill="#1E2433"
+              pointerEvents="none"
             />
           ))
         )}

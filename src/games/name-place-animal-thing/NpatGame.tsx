@@ -106,41 +106,44 @@ export function NpatGame(_props: GameComponentProps) {
     [mutateRoomState, profile.id]
   );
 
+  const npatPhase = gameState?.phase ?? null;
+  const isMySubLocked = Boolean(gameState?.submissions?.[profile.id]?.locked);
+  const firstPendingBotId = npatPhase === 'writing'
+    ? playersList.find((p) => p.isBot && !gameState?.submissions?.[p.id]?.locked)?.id ?? null
+    : null;
+  const firstPendingBotIdx = firstPendingBotId
+    ? playersList.findIndex((p) => p.id === firstPendingBotId)
+    : -1;
+  const npatLetter = gameState?.currentLetter || 'A';
+  const npatScriptMode = gameState?.settings?.scriptMode ?? 'english';
+
   // Debounced autosave of draft while writing
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'writing') return;
-    if (gameState.submissions?.[profile.id]?.locked) return;
+    if (npatPhase !== 'writing' || isMySubLocked) return;
     const t = setTimeout(() => {
       syncDraft(draft, false, false);
     }, 450);
     return () => clearTimeout(t);
-  }, [draft, gameState, profile.id, syncDraft]);
+  }, [draft, isMySubLocked, npatPhase, syncDraft]);
 
   // Host handles Practice Bots during writing with staggered 2.0-3.5s pacing
   useEffect(() => {
-    if (!isHost || !gameState || gameState.phase !== 'writing') return;
-    const botsToSubmit = playersList.filter(
-      (p) => p.isBot && !gameState.submissions?.[p.id]?.locked
-    );
-    if (botsToSubmit.length === 0) return;
-
-    const botIdx = playersList.findIndex((p) => p.id === botsToSubmit[0].id);
-    const delay = getBotThinkDelayMs(Math.max(0, botIdx));
+    if (!isHost || npatPhase !== 'writing' || !firstPendingBotId) return;
+    const delay = getBotThinkDelayMs(Math.max(0, firstPendingBotIdx));
 
     const timer = setTimeout(() => {
-      const bot = botsToSubmit[0];
       mutateRoomState<NpatGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'writing') return null;
-        if (gs.submissions?.[bot.id]?.locked) return null;
+        if (gs.submissions?.[firstPendingBotId]?.locked) return null;
 
         const answers = pickBotAnswers(
-          gs.currentLetter || 'A',
-          gs.settings?.scriptMode ?? 'english'
+          gs.currentLetter || npatLetter,
+          gs.settings?.scriptMode ?? npatScriptMode
         );
         const nextSubs = {
           ...(gs.submissions || {}),
-          [bot.id]: {
+          [firstPendingBotId]: {
             answers,
             locked: true,
             submittedAt: Date.now(),
@@ -163,7 +166,7 @@ export function NpatGame(_props: GameComponentProps) {
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [gameState, isHost, mutateRoomState, playersList]);
+  }, [firstPendingBotId, firstPendingBotIdx, isHost, mutateRoomState, npatLetter, npatPhase, npatScriptMode]);
 
   // Countdown timer & Host auto-transition to review when time expires
   useEffect(() => {

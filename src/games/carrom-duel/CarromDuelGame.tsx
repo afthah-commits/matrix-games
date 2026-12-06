@@ -35,23 +35,32 @@ export function CarromDuelGame(_props: GameComponentProps) {
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const dragVecRef = useRef<{ dx: number; dy: number } | null>(null);
   const strikerXRef = useRef(BOARD_SIZE / 2);
+  const [shotAnim, setShotAnim] = useState<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    startedAt: number;
+  } | null>(null);
 
   const shootStriker = useCallback(
     async (sx: number, vx: number, vy: number, actor?: Player) => {
       const p = actor ?? room?.players?.[profile.id];
       if (!p) return;
       sound.playHockeyHit();
+      const sy = getBaselineY(gameState?.currentTurn ?? 0);
+      setShotAnim({ x: sx, y: sy, vx, vy, startedAt: performance.now() });
 
       const nextRoom = await mutateRoomState<CarromGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'aim') return null;
-        if (gs.rotationOrder[gs.currentTurn] !== p.id) return null;
+        if ((gs.rotationOrder ?? [])[gs.currentTurn] !== p.id) return null;
 
         const nextGs = simulateCarromShot(gs, p.id, p.name, sx, vx, vy);
         const nextPlayers: Record<string, Player> = { ...curr.players };
 
         if (nextGs.phase === 'finished') {
-          gs.rotationOrder.slice(0, 2).forEach((pid) => {
+          (gs.rotationOrder ?? []).slice(0, 2).forEach((pid) => {
             if (!nextPlayers[pid]) return;
             const pts = nextGs.scores[pid] ?? 0;
             nextPlayers[pid] = {
@@ -74,8 +83,23 @@ export function CarromDuelGame(_props: GameComponentProps) {
         confetti({ particleCount: 85, spread: 70, origin: { y: 0.6 } });
       }
     },
-    [mutateRoomState, profile.id, room?.players, sound]
+    [gameState?.currentTurn, mutateRoomState, profile.id, room?.players, sound]
   );
+
+  // Brief rAF striker trail animation when a shot is fired
+  useEffect(() => {
+    if (!shotAnim) return;
+    let raf = 0;
+    const step = () => {
+      if (performance.now() - shotAnim.startedAt >= 320) {
+        setShotAnim(null);
+        return;
+      }
+      raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [shotAnim]);
 
   // Practice Bot shot (executed by Host)
   useEffect(() => {
@@ -139,7 +163,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
     });
 
     // Coins
-    gameState.coins.forEach((c) => {
+    (gameState.coins ?? []).forEach((c) => {
       if (c.pocketed) return;
       ctx.beginPath();
       ctx.arc(c.x, c.y, COIN_R, 0, Math.PI * 2);
@@ -155,8 +179,33 @@ export function CarromDuelGame(_props: GameComponentProps) {
       ctx.stroke();
     });
 
+    // Animated Striker Shot Streak
+    if (shotAnim) {
+      const t = Math.min(1, (performance.now() - shotAnim.startedAt) / 320);
+      const distFactor = t * 0.34;
+      const ax = Math.max(FRAME_PAD + STRIKER_R, Math.min(BOARD_SIZE - FRAME_PAD - STRIKER_R, shotAnim.x + shotAnim.vx * distFactor));
+      const ay = Math.max(FRAME_PAD + STRIKER_R, Math.min(BOARD_SIZE - FRAME_PAD - STRIKER_R, shotAnim.y + shotAnim.vy * distFactor));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(229, 169, 59, 0.55)';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(shotAnim.x, shotAnim.y);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(ax, ay, STRIKER_R, 0, Math.PI * 2);
+      ctx.fillStyle = '#FACC15';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#1E2433';
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Striker on active baseline
-    const activeId = gameState.rotationOrder[gameState.currentTurn];
+    const activeId = (gameState.rotationOrder ?? [])[gameState.currentTurn];
     const isMyTurn = gameState.phase === 'aim' && activeId === profile.id;
     const sy = getBaselineY(gameState.currentTurn);
     const sx = isMyTurn ? strikerX : BOARD_SIZE / 2;
@@ -173,20 +222,27 @@ export function CarromDuelGame(_props: GameComponentProps) {
       // Dotted trajectory guide when pulling back
       if (isMyTurn && dragVec) {
         const len = Math.hypot(dragVec.dx, dragVec.dy);
-        if (len > 8) {
+        if (len >= 5) {
+          const tipX = sx - dragVec.dx * 1.9;
+          const tipY = sy - dragVec.dy * 1.9;
           ctx.save();
-          ctx.setLineDash([5, 5]);
+          ctx.setLineDash([6, 5]);
           ctx.strokeStyle = '#1D4E89';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.moveTo(sx, sy);
-          ctx.lineTo(sx - dragVec.dx * 1.6, sy - dragVec.dy * 1.6);
+          ctx.lineTo(tipX, tipY);
           ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#D95D39';
+          ctx.fill();
           ctx.restore();
         }
       }
     }
-  }, [dragVec, gameState, profile.id, strikerX]);
+  }, [dragVec, gameState, profile.id, shotAnim, strikerX]);
 
   const handleNextMatch = useCallback(
     async (rotateSpectators: boolean) => {
@@ -234,8 +290,8 @@ export function CarromDuelGame(_props: GameComponentProps) {
     setDragVec(null);
     if (!vec) return;
     const mag = Math.hypot(vec.dx, vec.dy);
-    if (mag < 12) return;
-    const power = Math.min(720, mag * 6.5);
+    if (mag < 5) return;
+    const power = Math.min(780, Math.max(260, mag * 8.5));
     const vx = (-vec.dx / mag) * power;
     const vy = (-vec.dy / mag) * power;
     void shootStriker(strikerXRef.current, vx, vy);
@@ -335,7 +391,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
             <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
               Carrom Striker Duel
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
+            <p data-testid="carrom-summary" className="text-[11px] font-semibold text-[#1E2433]/60">
               {gameState.lastShotSummary}
             </p>
           </div>

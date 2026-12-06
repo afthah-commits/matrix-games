@@ -27,19 +27,15 @@ export function normalizeRolesForPlayers(
   twoThievesMode: boolean
 ): RoleDefinition[] {
   const target = Math.max(3, Math.min(8, playerCount));
-  if (roles.length !== target) {
+  if (!Array.isArray(roles) || roles.length !== target) {
     return getPresetRoles(target, twoThievesMode);
   }
 
   const policeCount = roles.filter((r) => r.kind === 'police').length;
   const thiefCount = roles.filter((r) => r.kind === 'thief').length;
 
-  if (policeCount !== 1 || thiefCount < 1) {
+  if (policeCount < 1 || policeCount > 2 || thiefCount < 1 || thiefCount > 4) {
     return getPresetRoles(target, twoThievesMode);
-  }
-
-  if (twoThievesMode && target >= 4 && thiefCount < 2) {
-    return getPresetRoles(target, true);
   }
 
   return roles;
@@ -102,10 +98,11 @@ export function computeRoundOutcome(
 ): RoundOutcome {
   const rolesByPlayer: Record<string, RoleDefinition> = {};
   let policePlayerId = state.policePlayerId || '';
+  const policePlayerIds: string[] = [];
   let policePoints = 500;
   const thiefPlayerIds: string[] = [];
 
-  state.chits.forEach((chit) => {
+  (state.chits ?? []).forEach((chit) => {
     if (!chit.claimedBy) return;
     rolesByPlayer[chit.claimedBy] = {
       id: chit.roleId,
@@ -116,7 +113,8 @@ export function computeRoundOutcome(
       kind: chit.kind,
     };
     if (chit.kind === 'police') {
-      policePlayerId = chit.claimedBy;
+      if (!policePlayerId) policePlayerId = chit.claimedBy;
+      policePlayerIds.push(chit.claimedBy);
       policePoints = chit.points;
     } else if (chit.kind === 'thief') {
       thiefPlayerIds.push(chit.claimedBy);
@@ -147,11 +145,17 @@ export function computeRoundOutcome(
     }
   });
 
+  const policeRecipients = policePlayerIds.length > 0 ? policePlayerIds : policePlayerId ? [policePlayerId] : [];
+
   if (allThievesCaught) {
-    awardedPoints[policePlayerId] = policePoints;
+    policeRecipients.forEach((pid) => {
+      awardedPoints[pid] = policePoints;
+    });
   } else if (partialCatch) {
     const policeHalf = Math.round(policePoints / 2);
-    awardedPoints[policePlayerId] = policeHalf;
+    policeRecipients.forEach((pid) => {
+      awardedPoints[pid] = policeHalf;
+    });
     const stealShare =
       escapedThieves.length > 0 ? Math.round((policePoints - policeHalf) / escapedThieves.length) : 0;
     escapedThieves.forEach((tid) => {
@@ -159,7 +163,9 @@ export function computeRoundOutcome(
     });
   } else {
     // Police missed completely or timed out — thieves steal Police's points!
-    awardedPoints[policePlayerId] = 0;
+    policeRecipients.forEach((pid) => {
+      awardedPoints[pid] = 0;
+    });
     const share =
       thiefPlayerIds.length > 0 ? Math.round(policePoints / thiefPlayerIds.length) : policePoints;
     thiefPlayerIds.forEach((tid) => {

@@ -53,8 +53,46 @@ async function waitForServer(url, timeoutMs = 20000) {
   throw new Error(`Vite dev server did not become ready within ${timeoutMs}ms`);
 }
 
+async function readCurrentRoomState(page) {
+  return page.evaluate(() => {
+    const codeMatch = window.location.pathname.match(/\/room\/([A-Z0-9]+)/i);
+    if (!codeMatch) return null;
+    const raw = localStorage.getItem(`matrixgames_room_${codeMatch[1].toUpperCase()}`);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  });
+}
+
 async function interactWithActiveGame(page, gameId) {
+  const roomBefore = await readCurrentRoomState(page);
+  const stateBeforeStr = JSON.stringify(roomBefore?.gameState ?? null);
+
   if (gameId === 'kallanum-policeum') {
+    // 1. Go to Lobby briefly to verify Thief Count customizer (1-4 thieves) works cleanly
+    const lobbyBtn = page.getByRole('button', { name: /Lobby/i }).first();
+    await lobbyBtn.click();
+    await page.waitForSelector('[data-testid="kallan-thief-count"]', { timeout: 5000 });
+    const countBefore = Number(await page.locator('[data-testid="kallan-thief-count"]').innerText());
+    const incBtn = page.locator('[data-testid="kallan-thief-inc"]');
+    const decBtn = page.locator('[data-testid="kallan-thief-dec"]');
+    if (await incBtn.isEnabled()) {
+      await incBtn.click();
+      const countAfterInc = Number(await page.locator('[data-testid="kallan-thief-count"]').innerText());
+      assert.equal(countAfterInc, countBefore + 1, 'Expected Thief count stepper increment to work');
+      await decBtn.click();
+    } else if (await decBtn.isEnabled()) {
+      await decBtn.click();
+      const countAfterDec = Number(await page.locator('[data-testid="kallan-thief-count"]').innerText());
+      assert.equal(countAfterDec, countBefore - 1, 'Expected Thief count stepper decrement to work');
+    }
+    const tossBtn = page.getByRole('button', { name: /Toss Chits & Start Match/i });
+    await tossBtn.click();
+
+    // 2. Claim a chit and assert role reveal works cleanly
     const chitBtn = page.locator('[data-chit-index]').first();
     await chitBtn.waitFor({ state: 'visible', timeout: 5000 });
     await chitBtn.click();
@@ -67,6 +105,215 @@ async function interactWithActiveGame(page, gameId) {
     return;
   }
 
+  if (gameId === 'kattakali') {
+    const edgeEl = page.locator('[data-edge-key][data-claimed="false"]').first();
+    await edgeEl.waitFor({ state: 'visible', timeout: 5000 });
+    const targetKey = await edgeEl.getAttribute('data-edge-key');
+    await edgeEl.click();
+    await page.waitForTimeout(350);
+    const roomAfter = await readCurrentRoomState(page);
+    const edges = roomAfter?.gameState?.edges || {};
+    assert.ok(edges[targetKey], `Expected clicked Kattakali edge ${targetKey} to be claimed`);
+    return;
+  }
+
+  if (gameId === 'hand-cricket') {
+    // Advance through toss or pick batting/bowling fingers and verify state advances without stalling
+    for (let step = 0; step < 3; step++) {
+      const btn = page
+        .locator('main button:not([disabled])')
+        .filter({ hasText: /^(Odd|Even|Bat|Bowl|1|2|3|4|5|6|👍)/i })
+        .first();
+      if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+        await btn.click().catch(() => {});
+      }
+      await page.waitForTimeout(900);
+    }
+    const roomAfter = await readCurrentRoomState(page);
+    assert.notEqual(
+      JSON.stringify(roomAfter?.gameState ?? null),
+      stateBeforeStr,
+      'Expected Hand Cricket state to progress without freezing'
+    );
+    return;
+  }
+
+  if (gameId === 'vadamvali') {
+    // Wait for countdown to transition to pulling
+    await page.waitForFunction(() => {
+      const codeMatch = window.location.pathname.match(/\/room\/([A-Z0-9]+)/i);
+      if (!codeMatch) return false;
+      const raw = localStorage.getItem(`matrixgames_room_${codeMatch[1].toUpperCase()}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return parsed?.gameState?.phase === 'pulling';
+    }, { timeout: 6000 });
+
+    const initialPullRoom = await readCurrentRoomState(page);
+    const assignments = initialPullRoom?.gameState?.settings?.teamAssignments || {};
+    const players = Object.values(initialPullRoom?.players || {});
+    const human = players.find((p) => !p.isBot);
+    const bots = players.filter((p) => p.isBot);
+    assert.ok(human && bots.length > 0, 'Vadamvali requires human + bots');
+    assert.equal(assignments[human.id], 'banana', 'Human must be on Banana Team');
+    for (const bot of bots) {
+      assert.equal(assignments[bot.id], 'laterite', 'All bots must be on rival Laterite Team in solo mode');
+    }
+
+    // Wait 900ms idle -> verify rope NEVER moves left (toward Banana / human) without human taps
+    await page.waitForTimeout(900);
+    const idleRoom = await readCurrentRoomState(page);
+    assert.ok(
+      (idleRoom?.gameState?.ropeOffset ?? 0) >= 0,
+      `Bots pulled for idle human! ropeOffset=${idleRoom?.gameState?.ropeOffset}`
+    );
+
+    // Tap PULL! 5 times and verify pullCounts increments
+    const pullBtn = page.getByRole('button', { name: /PULL!/i });
+    for (let t = 0; t < 5; t++) {
+      await pullBtn.click();
+      await page.waitForTimeout(80);
+    }
+    const tappedRoom = await readCurrentRoomState(page);
+    assert.ok(
+      (tappedRoom?.gameState?.pullCounts?.[human.id] ?? 0) >= 4,
+      'Expected human Vadamvali pull count to increment on tap'
+    );
+    return;
+  }
+
+  if (gameId === 'varayum-oohavum') {
+    // Drawer picks one of the 3 word options -> must NOT throw undefined.length crash
+    const wordBtn = page.locator('[data-varayum-word="true"]').first();
+    await wordBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await wordBtn.click();
+    await page.waitForTimeout(400);
+    const canvas = page.locator('main canvas').first();
+    await canvas.waitFor({ state: 'visible', timeout: 4000 });
+    const box = await canvas.boundingBox();
+    assert.ok(box && box.width > 100, 'Varayum canvas missing after word choice');
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.equal(roomAfter?.gameState?.phase, 'drawing', 'Expected Varayum phase to be drawing');
+    assert.ok((roomAfter?.gameState?.strokes?.length ?? 0) >= 1, 'Expected Varayum stroke to be saved');
+    return;
+  }
+
+  if (gameId === 'pallankuzhi') {
+    const pitBtn = page.locator('[data-pit-index]:not([disabled])').first();
+    await pitBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await pitBtn.click();
+    await page.waitForTimeout(700);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.notEqual(
+      JSON.stringify(roomAfter?.gameState ?? null),
+      stateBeforeStr,
+      'Expected Pallankuzhi pit tap to update board state'
+    );
+    return;
+  }
+
+  if (gameId === 'kallan-aaru') {
+    const readyBtn = page.getByRole('button', { name: /Ready for Clues/i });
+    await readyBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await readyBtn.click();
+    await page.waitForTimeout(500);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.ok(
+      (roomAfter?.gameState?.readyPlayerIds?.length ?? 0) >= 1,
+      'Expected Kallan Aaru Ready for Clues tap to register'
+    );
+    return;
+  }
+
+  if (gameId === 'kappal-yuddham') {
+    const randBtn = page.getByRole('button', { name: /Randomize Fleet/i });
+    await randBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await randBtn.click();
+    await page.waitForTimeout(200);
+    const readyBtn = page.getByRole('button', { name: /Ready for Battle/i });
+    await readyBtn.waitFor({ state: 'visible', timeout: 4000 });
+    await readyBtn.click();
+    // Wait for bot captain to ready up into battle phase
+    await page.waitForSelector('text=Enemy Radar', { timeout: 8000 });
+    const targetCell = page.locator('[data-kappal-cell]:not([disabled])').first();
+    await targetCell.click();
+    await page.waitForTimeout(350);
+    const roomAfter = await readCurrentRoomState(page);
+    const fleets = Object.values(roomAfter?.gameState?.fleets || {});
+    const totalShots = fleets.reduce((acc, f) => acc + Object.keys(f?.shotsReceived || {}).length, 0);
+    assert.ok(totalShots >= 1, 'Expected Kappal Yuddham shot to register on enemy grid');
+    return;
+  }
+
+  if (gameId === 'connect-four') {
+    const dropBtn = page.getByRole('button', { name: /Drop disc in column 1/i });
+    await dropBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await dropBtn.click();
+    await page.waitForTimeout(350);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.ok(
+      (roomAfter?.gameState?.board || []).some((cell) => cell !== 0),
+      'Expected Connect4 disc drop to place piece on board'
+    );
+    return;
+  }
+
+  if (gameId === 'word-chain') {
+    const reqLetter = roomBefore?.gameState?.requiredLetter || 'A';
+    const sampleWords = {
+      A: 'APPLE', B: 'BANANA', C: 'COCONUT', D: 'DONKEY', E: 'ELEPHANT',
+      F: 'FOREST', G: 'GARDEN', H: 'HOUSE', I: 'ISLAND', J: 'JUNGLE',
+      K: 'KERALA', L: 'LOTUS', M: 'MANGO', N: 'NATURE', O: 'ORANGE',
+      P: 'PEPPER', Q: 'QUEEN', R: 'RIVER', S: 'SCHOOL', T: 'TIGER',
+      U: 'UMBRELLA', V: 'VILLAGE', W: 'WATER', X: 'XYLOPHONE', Y: 'YELLOW', Z: 'ZEBRA',
+    };
+    const wordInput = page.locator('main input[type="text"]:not([disabled])').first();
+    await wordInput.waitFor({ state: 'visible', timeout: 5000 });
+    await wordInput.fill(sampleWords[reqLetter.toUpperCase()] || `${reqLetter}PPLE`);
+    await page.locator('main button[type="submit"]').first().click();
+    await page.waitForTimeout(350);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.ok(
+      (roomAfter?.gameState?.chainHistory?.length ?? 0) >= 2 || roomAfter?.gameState?.currentTurnIndex !== 0,
+      'Expected Word Chain submission to advance chain'
+    );
+    return;
+  }
+
+  if (gameId === 'lane-runner') {
+    const jumpBtn = page.getByRole('button', { name: /JUMP/i });
+    await jumpBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await jumpBtn.click();
+    await page.waitForTimeout(1600);
+    const roomAfter = await readCurrentRoomState(page);
+    const scores = Object.values(roomAfter?.gameState?.scores || {});
+    assert.ok(scores.some((s) => Number(s) > 0), 'Expected Lane Runner distance score to increase');
+    return;
+  }
+
+  if (gameId === 'archer-duel') {
+    const canvas = page.locator('main canvas').first();
+    const box = await canvas.boundingBox();
+    assert.ok(box && box.width > 120, 'Archer canvas missing');
+    await page.mouse.move(box.x + 48, box.y + box.height * 0.65);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 12, box.y + box.height * 0.78, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(600);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.notEqual(
+      JSON.stringify(roomAfter?.gameState ?? null),
+      stateBeforeStr,
+      'Expected Archer Duel drag-release to shoot arrow'
+    );
+    return;
+  }
+
   if (gameId === 'name-place-animal-thing') {
     // Wait for 2.3s wheel spin to transition into writing sheet
     await page.waitForSelector('#npat-name', { timeout: 6000 });
@@ -75,7 +322,7 @@ async function interactWithActiveGame(page, gameId) {
     const lockBtn = page.getByRole('button', { name: /Lock My Sheet/i });
     await lockBtn.click();
     // Wait for all staggered bots (up to 3 bots * 3.5s = ~10.5s) to submit & enter review
-    await page.waitForSelector('text=Notebook Comparison', { timeout: 14000 });
+    await page.waitForSelector('text=Notebook Comparison', { timeout: 20000 });
     const reviewText = await page.evaluate(() => document.body.innerText);
     assert.ok(
       reviewText.includes('Not a valid Name'),
@@ -90,13 +337,19 @@ async function interactWithActiveGame(page, gameId) {
     assert.ok(box && box.width > 100, 'Carrom canvas missing');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 45);
     await page.mouse.down();
-    await page.mouse.move(box.x - 30, box.y + box.height + 40, { steps: 6 });
+    await page.mouse.move(box.x + box.width / 2 - 18, box.y + box.height + 30, { steps: 6 });
     await page.mouse.up();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
+    const roomAfter = await readCurrentRoomState(page);
+    assert.notEqual(
+      JSON.stringify(roomAfter?.gameState ?? null),
+      stateBeforeStr,
+      'Expected Carrom Duel striker drag-release to mutate board/turn state'
+    );
     return;
   }
 
-  // Generic interactive check for canvases + buttons + inputs across all remaining 47 games
+  // Generic interactive check for canvases + buttons + inputs across remaining games
   const canvasCount = await page.locator('main canvas').count();
   if (canvasCount > 0) {
     const box = await page.locator('main canvas').first().boundingBox();

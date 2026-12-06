@@ -45,9 +45,11 @@ export function KallanAaruGame(_props: GameComponentProps) {
       await mutateRoomState<KallanAaruGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'chit-peek') return null;
-        if (gs.readyPlayerIds.includes(id)) return null;
-        const nextReady = [...gs.readyPlayerIds, id];
-        const allReady = gs.turnOrder.every((pid) => nextReady.includes(pid));
+        const readyIds = gs.readyPlayerIds ?? [];
+        const turnOrder = gs.turnOrder ?? [];
+        if (readyIds.includes(id)) return null;
+        const nextReady = [...readyIds, id];
+        const allReady = turnOrder.length > 0 && turnOrder.every((pid) => nextReady.includes(pid));
         return {
           ...curr,
           gameState: {
@@ -73,7 +75,8 @@ export function KallanAaruGame(_props: GameComponentProps) {
       await mutateRoomState<KallanAaruGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'clues') return null;
-        const activeDrawer = gs.turnOrder[gs.clueTurnIndex];
+        const turnOrder = gs.turnOrder ?? [];
+        const activeDrawer = turnOrder[gs.clueTurnIndex];
         if (activeDrawer !== p.id) return null;
 
         const nextClues = [
@@ -81,7 +84,7 @@ export function KallanAaruGame(_props: GameComponentProps) {
           { playerId: p.id, playerName: p.name, text: clean },
         ];
         const nextIdx = gs.clueTurnIndex + 1;
-        const doneClues = nextIdx >= gs.turnOrder.length;
+        const doneClues = nextIdx >= turnOrder.length;
 
         return {
           ...curr,
@@ -558,7 +561,10 @@ export function KallanAaruGame(_props: GameComponentProps) {
             {gameState.phase === 'chit-peek' ? (
               <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 text-center shadow-[0_6px_0_#1E2433]">
                 <p className="font-display text-lg font-bold text-[#1E2433]">
-                  Everyone Peeked? ({gameState.readyPlayerIds.length}/{gameState.turnOrder.length})
+                  Everyone Peeked? ({(gameState.readyPlayerIds ?? []).length}/{(gameState.turnOrder ?? []).length})
+                </p>
+                <p className="font-ml mt-1 text-xs font-semibold text-[#2E6F40]">
+                  മുകളിൽ കാർഡ് തൊട്ട് നിങ്ങളുടെ വാക്ക് കണ്ട ശേഷം &ldquo;Ready for Clues!&rdquo; അമർത്തുക.
                 </p>
                 <button
                   type="button"
@@ -579,11 +585,11 @@ export function KallanAaruGame(_props: GameComponentProps) {
             {(gameState.phase === 'clues' || gameState.phase === 'voting') ? (
               <div className="notebook-paper rounded-3xl border-2 border-[#1E2433] p-4 shadow-[0_6px_0_rgba(30,36,51,0.14)] sm:p-5">
                 <h3 className="font-display mb-3 pl-9 text-lg font-bold text-[#1E2433] sm:pl-10">
-                  Notebook Clues ({gameState.clues.length}/{gameState.turnOrder.length})
+                  Notebook Clues ({(gameState.clues ?? []).length}/{(gameState.turnOrder ?? []).length})
                 </h3>
 
                 <div className="space-y-2 pl-9 sm:pl-10">
-                  {gameState.clues.map((c) => (
+                  {(gameState.clues ?? []).map((c) => (
                     <div
                       key={c.playerId}
                       className="flex items-center justify-between rounded-xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3 py-2 text-sm"
@@ -635,7 +641,7 @@ export function KallanAaruGame(_props: GameComponentProps) {
                     Vote Out the Imposter!
                   </h3>
                   <span className="text-xs font-bold text-[#1D4E89]">
-                    {Object.keys(gameState.votes || {}).length}/{gameState.turnOrder.length} Voted
+                    {Object.keys(gameState.votes || {}).length}/{(gameState.turnOrder ?? []).length} Voted
                   </span>
                 </div>
 

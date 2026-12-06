@@ -129,13 +129,15 @@ export function applyTimeoutPenalty(
   players: Record<string, Player>
 ): WordChainGameState {
   if (state.phase !== 'playing') return state;
-  const timedOutId = state.turnOrder[state.currentTurnIndex];
+  const turnOrder = state.turnOrder ?? [];
+  const chainHistory = state.chainHistory ?? [];
+  const timedOutId = turnOrder[state.currentTurnIndex];
   const nextLives = {
-    ...state.lives,
-    [timedOutId]: Math.max(0, (state.lives[timedOutId] ?? 1) - 1),
+    ...(state.lives || {}),
+    [timedOutId]: Math.max(0, (state.lives?.[timedOutId] ?? 1) - 1),
   };
 
-  const aliveIds = state.turnOrder.filter((id) => (nextLives[id] ?? 0) > 0);
+  const aliveIds = turnOrder.filter((id) => (nextLives[id] ?? 0) > 0);
   if (aliveIds.length <= 1) {
     return {
       ...state,
@@ -147,13 +149,13 @@ export function applyTimeoutPenalty(
   }
 
   const nextTurnIdx = findNextAliveTurnIndex(
-    state.turnOrder,
+    turnOrder,
     nextLives,
     state.currentTurnIndex
   );
   const turnSecs = computeTurnSeconds(
     state.settings.baseSeconds,
-    state.chainHistory.length
+    chainHistory.length
   );
 
   return {

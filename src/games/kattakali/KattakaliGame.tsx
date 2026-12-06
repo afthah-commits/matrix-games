@@ -169,14 +169,15 @@ export function KattakaliGame(_props: GameComponentProps) {
 
   if (!room || !gameState) return null;
 
-  const activeTurnId = gameState.activePlayerIds[gameState.currentTurnIndex];
+  const activePlayerIds = gameState.activePlayerIds ?? [];
+  const activeTurnId = activePlayerIds[gameState.currentTurnIndex] ?? '';
   const isMyTurn = activeTurnId === profile.id;
   const activePlayer = room.players[activeTurnId];
   const totalBoxes = gameState.settings.gridSize * gameState.settings.gridSize;
   const capturedBoxes = Object.keys(gameState.boxes || {}).length;
   const remainingBoxes = totalBoxes - capturedBoxes;
 
-  const activeContestants = gameState.activePlayerIds
+  const activeContestants = activePlayerIds
     .map((id) => room.players[id])
     .filter(Boolean);
 

@@ -29,11 +29,14 @@ export function ArcherDuelGame(_props: GameComponentProps) {
   const gameState = room?.gameState as ArcherGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const isDraggingRef = useRef<boolean>(false);
+  const angleRef = useRef<number>(38);
+  const powerRef = useRef<number>(68);
+  const isLeftTurnRef = useRef<boolean>(true);
   const animShotIdRef = useRef<number>(0);
 
   const [angleDeg, setAngleDeg] = useState(38);
   const [power, setPower] = useState(68);
-  const [isDraggingBow, setIsDraggingBow] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -324,13 +327,81 @@ export function ArcherDuelGame(_props: GameComponentProps) {
     return () => window.cancelAnimationFrame(rafId);
   }, [gameState, phase, pendingShot, angleDeg, power, isHost, mutateRoomState, profile.id, sound]);
 
-  const toCanvas = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+  const toCanvasFromClient = useCallback((clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
     return {
-      x: ((e.clientX - rect.left) / rect.width) * ARCHER_W,
-      y: ((e.clientY - rect.top) / rect.height) * ARCHER_H,
+      x: ((clientX - rect.left) / rect.width) * ARCHER_W,
+      y: ((clientY - rect.top) / rect.height) * ARCHER_H,
     };
-  };
+  }, []);
+
+  const updateAimFromClient = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!dragOriginRef.current || !isDraggingRef.current) return;
+      const pt = toCanvasFromClient(clientX, clientY);
+      if (!pt) return;
+
+      // Support both pull-back sling AND drag-forward near screen edges cleanly
+      const rawDx = pt.x - dragOriginRef.current.x;
+      const rawDy = pt.y - dragOriginRef.current.y;
+      const dist = Math.hypot(rawDx, rawDy);
+      if (dist < 6) return;
+
+      const isLeft = isLeftTurnRef.current;
+      // Pull-back feels natural toward opposite side; if pulling past screen edge toward enemy, aim directly
+      const isPullingBack = isLeft ? rawDx <= 6 : rawDx >= -6;
+      const aimDx = isPullingBack ? -rawDx : rawDx;
+      const aimDy = isPullingBack ? rawDy : -rawDy;
+
+      const rad = Math.atan2(aimDy, aimDx);
+      const rawDeg = Math.round((rad * 180) / Math.PI);
+      const clampedDeg = isLeft
+        ? Math.max(12, Math.min(82, rawDeg))
+        : Math.max(98, Math.min(168, rawDeg < 0 ? 180 + rawDeg : rawDeg));
+      const pow = Math.max(25, Math.min(100, Math.round((dist / 100) * 100)));
+
+      angleRef.current = clampedDeg;
+      powerRef.current = pow;
+      setAngleDeg(clampedDeg);
+      setPower(pow);
+    },
+    [toCanvasFromClient]
+  );
+
+  const finishBowRelease = useCallback(() => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    dragOriginRef.current = null;
+    void looseArrow(angleRef.current, powerRef.current);
+  }, [looseArrow]);
+
+  useEffect(() => {
+    const onWinMove = (e: PointerEvent) => updateAimFromClient(e.clientX, e.clientY);
+    const onWinTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) {
+        updateAimFromClient(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+    const onWinEnd = () => finishBowRelease();
+
+    window.addEventListener('pointermove', onWinMove);
+    window.addEventListener('pointerup', onWinEnd);
+    window.addEventListener('pointercancel', onWinEnd);
+    window.addEventListener('touchmove', onWinTouchMove, { passive: true });
+    window.addEventListener('touchend', onWinEnd);
+    window.addEventListener('touchcancel', onWinEnd);
+    return () => {
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinEnd);
+      window.removeEventListener('pointercancel', onWinEnd);
+      window.removeEventListener('touchmove', onWinTouchMove);
+      window.removeEventListener('touchend', onWinEnd);
+      window.removeEventListener('touchcancel', onWinEnd);
+    };
+  }, [updateAimFromClient, finishBowRelease]);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!gameState || gameState.phase !== 'aim') return;
@@ -338,32 +409,28 @@ export function ArcherDuelGame(_props: GameComponentProps) {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Fallback handled by window pointerup
+      // Window fallback listeners handle release everywhere
     }
-    dragOriginRef.current = toCanvas(e);
-    setIsDraggingBow(true);
+    const isLeft = gameState.currentTurnIdx === 0;
+    isLeftTurnRef.current = isLeft;
+    angleRef.current = isLeft ? 40 : 140;
+    powerRef.current = 68;
+    setAngleDeg(angleRef.current);
+    setPower(powerRef.current);
+
+    dragOriginRef.current = toCanvasFromClient(e.clientX, e.clientY) ?? {
+      x: isLeft ? 52 : ARCHER_W - 52,
+      y: ARCHER_H - 96,
+    };
+    isDraggingRef.current = true;
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!dragOriginRef.current) return;
-    const pt = toCanvas(e);
-    // Pull-back sling vector (opposite of drag)
-    const dx = dragOriginRef.current.x - pt.x;
-    const dy = pt.y - dragOriginRef.current.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 6) return;
-    const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
-    const clampedDeg = Math.max(10, Math.min(170, deg < 0 ? 180 + deg : deg));
-    const pow = Math.max(20, Math.min(100, Math.round((dist / 120) * 100)));
-    setAngleDeg(clampedDeg);
-    setPower(pow);
+    updateAimFromClient(e.clientX, e.clientY);
   };
 
   const handlePointerUp = () => {
-    if (!isDraggingBow) return;
-    dragOriginRef.current = null;
-    setIsDraggingBow(false);
-    void looseArrow(angleDeg, power);
+    finishBowRelease();
   };
 
   const handleNextMatch = async (rotate: boolean) => {

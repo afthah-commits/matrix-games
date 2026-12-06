@@ -114,9 +114,9 @@ export function LaneRunnerGame(_props: GameComponentProps) {
   );
 
   const triggerJump = useCallback(() => {
-    if (phase !== 'playing' || jumpTimerRef.current > 0) return;
+    if (phase !== 'playing' || jumpTimerRef.current > 0.14) return;
     sound.playPop();
-    jumpTimerRef.current = 0.58;
+    jumpTimerRef.current = 0.68;
   }, [phase, sound]);
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
     let lastPerf = performance.now();
 
     const loop = (perfNow: number) => {
-      const dt = Math.min(0.033, Math.max(0.004, (perfNow - lastPerf) / 1000));
+      const dt = Math.min(0.1, Math.max(0.004, (perfNow - lastPerf) / 1000));
       lastPerf = perfNow;
       const now = Date.now();
 
@@ -177,7 +177,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
 
       const speed = 265;
       stripeOffset = (stripeOffset + speed * dt) % 48;
-      distAccum += dt * 4;
+      distAccum += dt * 6;
       if (distAccum >= 1) {
         const whole = Math.floor(distAccum);
         distAccum -= whole;
@@ -297,14 +297,27 @@ export function LaneRunnerGame(_props: GameComponentProps) {
           }
         }
 
-        // Player Runner
-        const jumpScale = jumping ? 1.28 : 1;
+        // Player Runner (with clear parabolic jump arc & shadow!)
+        const jumpProgress = jumping ? 1 - jumpTimerRef.current / 0.68 : 0;
+        const jumpArc = jumping ? Math.sin(jumpProgress * Math.PI) : 0;
+        const jumpLift = jumpArc * 26;
+        const jumpScale = 1 + jumpArc * 0.32;
+
+        // Ground shadow
         ctx.save();
-        ctx.translate(runnerXRef.current, playerY);
+        ctx.translate(runnerXRef.current, playerY + 14);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, Math.max(8, 16 - jumpArc * 6), 5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = jumping ? 'rgba(15, 23, 42, 0.25)' : 'rgba(15, 23, 42, 0.38)';
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(runnerXRef.current, playerY - jumpLift);
         ctx.scale(jumpScale, jumpScale);
         ctx.beginPath();
         ctx.arc(0, 0, 17, 0, Math.PI * 2);
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = jumping ? '#FACC15' : '#38BDF8';
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#1E2433';
@@ -326,7 +339,11 @@ export function LaneRunnerGame(_props: GameComponentProps) {
   }, [phase, endsAt, isHost, mutateRoomState, profile.id, sound, syncScoresToRoom]);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback safely
+    }
     swipeStartRef.current = { x: e.clientX, y: e.clientY };
   };
 
@@ -335,10 +352,10 @@ export function LaneRunnerGame(_props: GameComponentProps) {
     const dx = e.clientX - swipeStartRef.current.x;
     const dy = e.clientY - swipeStartRef.current.y;
     swipeStartRef.current = null;
-    if (Math.hypot(dx, dy) < 18) return;
+    if (Math.hypot(dx, dy) < 14) return;
     if (Math.abs(dx) > Math.abs(dy)) {
       moveLane(dx > 0 ? 1 : -1);
-    } else if (dy < -18) {
+    } else if (dy < -14) {
       triggerJump();
     }
   };

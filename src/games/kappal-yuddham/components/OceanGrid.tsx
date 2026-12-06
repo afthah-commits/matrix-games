@@ -22,8 +22,10 @@ export function OceanGrid({
   onCellClick,
 }: OceanGridProps) {
   const shipCellMap = new Map<string, PlacedShip>();
-  ships.forEach((ship) => {
-    ship.cells.forEach((cell) => shipCellMap.set(cell, ship));
+  const safeShips = ships ?? [];
+  const safeShots = shotsReceived ?? {};
+  safeShips.forEach((ship) => {
+    (ship.cells ?? []).forEach((cell) => shipCellMap.set(cell, ship));
   });
 
   return (
@@ -33,7 +35,7 @@ export function OceanGrid({
           {title}
         </h4>
         <span className="text-[11px] font-bold text-[#1E2433]/65">
-          {ships.filter((s) => !isShipSunk(s, shotsReceived)).length}/{ships.length} Afloat
+          {safeShips.filter((s) => !isShipSunk(s, safeShots)).length}/{safeShips.length} Afloat
         </span>
       </div>
 
@@ -59,9 +61,9 @@ export function OceanGrid({
             >
               {Array.from({ length: gridSize }).map((__, c) => {
                 const key = `${r}:${c}`;
-                const shot = shotsReceived[key];
+                const shot = safeShots[key];
                 const ship = shipCellMap.get(key);
-                const sunk = ship ? isShipSunk(ship, shotsReceived) : false;
+                const sunk = ship ? isShipSunk(ship, safeShots) : false;
                 const showShip = Boolean(ship) && (!hideShips || sunk);
                 const disabled = !interactive || Boolean(shot && hideShips);
 
@@ -71,6 +73,8 @@ export function OceanGrid({
                     type="button"
                     disabled={disabled}
                     onClick={() => onCellClick(r, c)}
+                    data-kappal-cell={key}
+                    data-shot={shot ?? 'empty'}
                     className={`flex aspect-square min-h-[34px] items-center justify-center rounded-lg border text-sm font-bold transition select-none touch-manipulation ${
                       shot === 'hit'
                         ? 'border-[#D95D39] bg-[#FCECE7]'
@@ -89,15 +93,15 @@ export function OceanGrid({
                         animate={{ scale: 1 }}
                         className="text-base leading-none"
                       >
-                        {sunk ? '🔥' : '❌'}
+                        {sunk ? '🔥' : '💥'}
                       </motion.span>
                     ) : shot === 'miss' ? (
                       <motion.span
                         initial={{ scale: 0.5, opacity: 0.4 }}
                         animate={{ scale: 1, opacity: 1 }}
-                        className="text-xs text-[#1D4E89]"
+                        className="text-sm leading-none"
                       >
-                        💧
+                        🌊
                       </motion.span>
                     ) : showShip ? (
                       <span className="text-xs">⛵</span>

@@ -1,6 +1,7 @@
 import { get, onValue, ref, remove, runTransaction, set } from 'firebase/database';
 import type { PublicRoomSummary, RoomState, SyncBackendMode } from '../types/room';
 import { getFirebaseDatabase, isFirebaseConfigured } from './firebaseConfig';
+import { normalizeRoomState } from './roomNormalizer';
 
 const ROOM_KEY_PREFIX = 'matrixgames_room_';
 const PUBLIC_INDEX_KEY = 'matrixgames_public_rooms_v1';
@@ -40,7 +41,7 @@ class SyncEngine {
         this.channel = new BroadcastChannel(CHANNEL_NAME);
         this.channel.onmessage = (event: MessageEvent<BroadcastPayload>) => {
           if (event.data?.type === 'ROOM_UPDATED') {
-            this.notifyLocalListeners(event.data.code, event.data.room);
+            this.notifyLocalListeners(event.data.code, normalizeRoomState(event.data.room));
           } else if (event.data?.type === 'PUBLIC_ROOMS_UPDATED') {
             this.notifyPublicListeners(event.data.list);
           }
@@ -50,7 +51,7 @@ class SyncEngine {
       window.addEventListener('storage', (event) => {
         if (event.key && event.key.startsWith(ROOM_KEY_PREFIX)) {
           const code = event.key.slice(ROOM_KEY_PREFIX.length);
-          const room = event.newValue ? (JSON.parse(event.newValue) as RoomState) : null;
+          const room = event.newValue ? normalizeRoomState(JSON.parse(event.newValue) as RoomState) : null;
           this.notifyLocalListeners(code, room);
         } else if (event.key === PUBLIC_INDEX_KEY) {
           this.notifyPublicListeners(this.readLocalPublicIndex());
@@ -291,7 +292,7 @@ class SyncEngine {
   private readLocalRoom(code: string): RoomState | null {
     try {
       const raw = localStorage.getItem(`${ROOM_KEY_PREFIX}${code}`);
-      return raw ? (JSON.parse(raw) as RoomState) : null;
+      return raw ? normalizeRoomState(JSON.parse(raw) as RoomState) : null;
     } catch {
       return null;
     }
@@ -370,19 +371,20 @@ class SyncEngine {
     const db = getFirebaseDatabase();
     if (db) {
       const snap = await get(ref(db, `rooms/${code}`));
-      return snap.exists() ? (snap.val() as RoomState) : null;
+      return snap.exists() ? normalizeRoomState(snap.val() as RoomState) : null;
     }
     return this.readLocalRoom(code);
   }
 
   public async createRoom(room: RoomState): Promise<void> {
+    const normalized = normalizeRoomState(room) ?? room;
     const db = getFirebaseDatabase();
     if (db) {
-      await set(ref(db, `rooms/${room.code}`), room);
-      await this.syncFirebasePublicEntry(room);
+      await set(ref(db, `rooms/${normalized.code}`), normalized);
+      await this.syncFirebasePublicEntry(normalized);
       return;
     }
-    this.writeLocalRoom(room.code, room);
+    this.writeLocalRoom(normalized.code, normalized);
   }
 
   public async mutateRoom<TGame = unknown>(
@@ -393,9 +395,11 @@ class SyncEngine {
     if (db) {
       let resultRoom: RoomState<TGame> | null = null;
       await runTransaction(ref(db, `rooms/${code}`), (current) => {
-        if (!current) return undefined;
-        const next = mutator(current as RoomState<TGame>);
-        if (!next) return undefined;
+        const normalizedCurrent = normalizeRoomState(current as RoomState<TGame> | null);
+        if (!normalizedCurrent) return undefined;
+        const nextRaw = mutator(normalizedCurrent);
+        if (!nextRaw) return undefined;
+        const next = normalizeRoomState(nextRaw) ?? nextRaw;
         next.updatedAt = Date.now();
         resultRoom = next;
         return next;
@@ -408,8 +412,9 @@ class SyncEngine {
 
     const current = this.readLocalRoom(code) as RoomState<TGame> | null;
     if (!current) return null;
-    const next = mutator(current);
-    if (!next) return current;
+    const nextRaw = mutator(current);
+    if (!nextRaw) return current;
+    const next = normalizeRoomState(nextRaw) ?? nextRaw;
     next.updatedAt = Date.now();
     this.writeLocalRoom(code, next);
     return next;
@@ -423,7 +428,7 @@ class SyncEngine {
     if (db) {
       const roomRef = ref(db, `rooms/${code}`);
       const unsub = onValue(roomRef, (snap) => {
-        callback(snap.exists() ? (snap.val() as RoomState) : null);
+        callback(snap.exists() ? normalizeRoomState(snap.val() as RoomState) : null);
       });
       return () => unsub();
     }

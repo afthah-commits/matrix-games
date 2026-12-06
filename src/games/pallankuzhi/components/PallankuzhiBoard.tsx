@@ -57,13 +57,14 @@ export function PallankuzhiBoard({
         disabled={!canTap}
         whileTap={canTap ? { scale: 0.92 } : undefined}
         onClick={() => onPickPit(idx)}
+        data-pit-index={idx}
         aria-label={`Pit ${idx + 1} with ${count} seeds`}
         className={`relative flex aspect-square min-h-[44px] w-full flex-col items-center justify-center rounded-full border-2 p-1 transition select-none touch-manipulation ${
           isHighlighted
-            ? 'border-[#E5A93B] bg-[#5C3A1E] ring-4 ring-[#E5A93B]/45'
+            ? 'border-[#E5A93B] bg-[#5C3A1E] ring-4 ring-[#E5A93B]/60'
             : canTap
-              ? 'border-[#E5A93B]/75 bg-[#4B2E16] hover:border-[#E5A93B] hover:bg-[#57361B]'
-              : 'border-[#3A220F] bg-[#432913]/90'
+              ? 'border-[#FBBF24] bg-[#523318] shadow-[0_0_12px_rgba(251,191,36,0.45)] hover:border-[#FDE68A] hover:bg-[#5E3A1B]'
+              : 'border-[#3A220F] bg-[#432913]/90 opacity-85'
         }`}
         style={{
           boxShadow: 'inset 0 4px 10px rgba(0,0,0,0.48)',
@@ -88,7 +89,7 @@ export function PallankuzhiBoard({
       <div className="mb-2 flex items-center justify-between px-1 text-xs font-bold text-[#FDF5E2]">
         <span className="inline-flex items-center gap-1.5">
           {currentTurn === 1 ? '👉 ' : ''}
-          {p2Name} (Top Side)
+          {p2Name} {mySide === 1 ? '(നിങ്ങളുടെ കുഴികൾ)' : '(Opponent Top)'}
         </span>
         <span className="rounded-full bg-[#3A220F]/65 px-2.5 py-0.5 font-hand text-base text-[#E5A93B]">
           Store: {stores[1]}
@@ -137,7 +138,7 @@ export function PallankuzhiBoard({
       <div className="mt-2 flex items-center justify-between px-1 text-xs font-bold text-[#FDF5E2]">
         <span className="inline-flex items-center gap-1.5">
           {currentTurn === 0 ? '👉 ' : ''}
-          {p1Name} (Bottom Side)
+          {p1Name} {mySide === 0 ? '(നിങ്ങളുടെ കുഴികൾ — ഇവിടെ തൊടുക)' : '(Bottom Side)'}
         </span>
         <span className="rounded-full bg-[#3A220F]/65 px-2.5 py-0.5 font-hand text-base text-[#E5A93B]">
           Store: {stores[0]}
