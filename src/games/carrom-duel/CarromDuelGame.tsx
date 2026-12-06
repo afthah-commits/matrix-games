@@ -9,6 +9,7 @@ import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
 import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { BOARD_THEMES, useBoardTheme, type BoardThemeConfig } from '../../utils/boardThemes';
 import { rotateQueueForNextMatch } from '../hand-cricket/engine';
 import {
   BOARD_SIZE,
@@ -31,24 +32,25 @@ function drawCarromBoardFrame(
   ctx: CanvasRenderingContext2D,
   coins: Array<{ color: 'white' | 'black' | 'queen'; x: number; y: number; pocketed: boolean }>,
   striker: { x: number; y: number; visible: boolean },
-  aimDrag: { dx: number; dy: number } | null
+  aimDrag: { dx: number; dy: number } | null,
+  themeCfg: BoardThemeConfig
 ) {
   // Outer hardwood frame
-  ctx.fillStyle = '#6F451E';
+  ctx.fillStyle = themeCfg.id === 'wood' ? '#6F451E' : themeCfg.frameOuter;
   ctx.fillRect(0, 0, BOARD_SIZE, BOARD_SIZE);
 
-  // Inner birch playing surface
-  ctx.fillStyle = '#F5ECD7';
+  // Inner playing surface
+  ctx.fillStyle = themeCfg.id === 'wood' ? '#F5ECD7' : themeCfg.surfacePrimary;
   ctx.fillRect(FRAME_PAD, FRAME_PAD, BOARD_SIZE - FRAME_PAD * 2, BOARD_SIZE - FRAME_PAD * 2);
 
   // Baselines
-  ctx.strokeStyle = 'rgba(217, 93, 57, 0.55)';
+  ctx.strokeStyle = themeCfg.id === 'neon' ? 'rgba(34, 211, 238, 0.7)' : 'rgba(217, 93, 57, 0.55)';
   ctx.lineWidth = 2;
   ctx.strokeRect(58, 44, BOARD_SIZE - 116, 20);
   ctx.strokeRect(58, BOARD_SIZE - 64, BOARD_SIZE - 116, 20);
 
   // Center star circle
-  ctx.strokeStyle = 'rgba(30, 36, 51, 0.35)';
+  ctx.strokeStyle = themeCfg.id === 'neon' ? 'rgba(148, 163, 184, 0.45)' : 'rgba(30, 36, 51, 0.35)';
   ctx.beginPath();
   ctx.arc(BOARD_SIZE / 2, BOARD_SIZE / 2, 42, 0, Math.PI * 2);
   ctx.stroke();
@@ -128,6 +130,7 @@ function drawCarromBoardFrame(
 export function CarromDuelGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as CarromGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -200,7 +203,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
       });
 
       if (nextRoom?.gameState?.phase === 'finished') {
-        sound.playFanfare();
+        sound.playVictoryChenda();
         confetti({ particleCount: 85, spread: 70, origin: { y: 0.6 } });
       }
     },
@@ -260,7 +263,8 @@ export function CarromDuelGame(_props: GameComponentProps) {
               ctx,
               coinBodies,
               { x: strikerBody.x, y: strikerBody.y, visible: !strikerBody.pocketed },
-              null
+              null,
+              BOARD_THEMES[themeId]
             );
           }
         }
@@ -277,7 +281,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
 
       simRafRef.current = window.requestAnimationFrame(runFrame);
     },
-    [commitSimulatedOutcome, gameState, profile.id, room?.players, sound]
+    [commitSimulatedOutcome, gameState, profile.id, room?.players, sound, themeId]
   );
 
   useEffect(() => {
@@ -329,9 +333,10 @@ export function CarromDuelGame(_props: GameComponentProps) {
       ctx,
       gameState.coins ?? [],
       { x: sx, y: sy, visible: gameState.phase === 'aim' },
-      isMyTurn ? dragVec : null
+      isMyTurn ? dragVec : null,
+      BOARD_THEMES[themeId]
     );
-  }, [dragVec, gameState, isSimulating, profile.id, strikerX]);
+  }, [dragVec, gameState, isSimulating, profile.id, strikerX, themeId]);
 
   const handleNextMatch = useCallback(
     async (rotateSpectators: boolean) => {
@@ -501,10 +506,25 @@ export function CarromDuelGame(_props: GameComponentProps) {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="board-theme-btn"
+            data-board-theme={themeId}
+            onClick={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 text-xs font-bold text-[#1E2433]"
+            title="Change board theme"
+          >
+            🎨 <span className="hidden sm:inline">{theme.labelMl}</span>
+          </button>
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-4 w-4" />
+            {room.code}
+          </span>
+        </div>
       </div>
 
       {spectatorIds.length > 0 ? (
@@ -544,7 +564,10 @@ export function CarromDuelGame(_props: GameComponentProps) {
             })}
           </div>
 
-          <div className="mx-auto w-full max-w-[310px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_6px_0_#1E2433] sm:max-w-[380px]">
+          <div
+            data-board-theme={themeId}
+            className="mx-auto w-full max-w-[310px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_6px_0_#1E2433] sm:max-w-[380px]"
+          >
             <canvas
               ref={canvasRef}
               onPointerDown={onPointerDown}
@@ -552,7 +575,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              style={{ touchAction: 'none', userSelect: 'none' }}
+              style={{ touchAction: 'none', userSelect: 'none', overscrollBehaviorX: 'none' }}
               className={`aspect-square w-full touch-none select-none ${
                 isMyTurn ? 'cursor-crosshair' : 'cursor-default'
               }`}
@@ -612,11 +635,12 @@ export function CarromDuelGame(_props: GameComponentProps) {
                   ) : null}
                   <button
                     type="button"
+                    data-testid="instant-rematch-btn"
                     onClick={() => handleNextMatch(false)}
                     className="btn-tactile inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] px-5 py-3 font-display text-sm font-bold text-white"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    Rematch
+                    വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"

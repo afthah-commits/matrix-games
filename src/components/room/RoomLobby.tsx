@@ -11,6 +11,7 @@ import {
   Lock,
   LogOut,
   Plus,
+  QrCode,
   Search,
   Share2,
   Trash2,
@@ -31,6 +32,7 @@ import { buildInviteUrl } from '../../utils/roomCode';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { GameRulesModal } from '../hub/GameRulesModal';
 import { MiniChat } from './MiniChat';
+import { QrInviteModal } from './QrInviteModal';
 import { ReactionBar } from './ReactionBar';
 import { ScoreboardDrawer } from './ScoreboardDrawer';
 
@@ -59,6 +61,7 @@ export function RoomLobby() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [gameSearch, setGameSearch] = useState('');
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
   const [draftAvatar, setDraftAvatar] = useState<AvatarId>(profile.avatar);
@@ -86,20 +89,22 @@ export function RoomLobby() {
     sound.playPop();
     await navigator.clipboard?.writeText(room.code).catch(() => {});
     setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1800);
+    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   const copyInviteLink = async () => {
     sound.playPop();
     await navigator.clipboard?.writeText(buildInviteUrl(room.code)).catch(() => {});
     setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1800);
+    setTimeout(() => setCopiedLink(false), 2000);
   };
+
+  const buildWhatsAppMessage = () =>
+    `${activeGame.title} — ഒരു കൈ നോക്കിയാലോ? ✨\nറൂം കോഡ്: ${room.code} | Matrix Games\nJoin: https://matrix-games-one.vercel.app/room/${room.code}`;
 
   const shareOnWhatsApp = () => {
     sound.playPop();
-    const url = buildInviteUrl(room.code);
-    const msg = `വാ കളിക്കാം! 🎮 Matrix Games-ൽ ${activeGame.malayalamTitle} (${activeGame.title}) കളിക്കാൻ റൂം കോഡ് ${room.code} വഴി കയറൂ: ${url}`;
+    const msg = buildWhatsAppMessage();
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -217,27 +222,46 @@ export function RoomLobby() {
                   : 'Local Multi-Tab Demo Mode'}
               </span>
             </div>
-            <div className="mt-1.5 flex items-center gap-3">
-              <h1 className="font-display text-3xl font-bold tracking-[0.14em] text-[#1D4E89] sm:text-4xl">
-                {room.code}
-              </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                data-testid="room-code-copy-pill"
                 onClick={copyCode}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3 py-1.5 text-xs font-bold text-[#1E2433] hover:bg-[#EFE8DA]"
+                title="Tap to copy room code"
+                className="inline-flex items-center gap-2 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FAF7F0] px-3 py-1 transition hover:border-[#1D4E89] hover:bg-[#E7F0FA]/50 active:scale-95"
               >
+                <span className="font-display text-2xl font-bold tracking-[0.14em] text-[#1D4E89] sm:text-3xl">
+                  {room.code}
+                </span>
                 {copiedCode ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#2E6F40]" />
-                    Copied!
-                  </>
+                  <Check className="h-4 w-4 text-[#2E6F40]" />
                 ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Code
-                  </>
+                  <Copy className="h-4 w-4 text-[#1E2433]/60" />
                 )}
               </button>
+
+              <button
+                type="button"
+                data-testid="open-qr-btn"
+                onClick={() => {
+                  sound.playPop();
+                  setShowQrModal(true);
+                }}
+                title="Show QR Code"
+                aria-label="Show Room QR Code"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#1E2433]/15 bg-[#FAF7F0] text-[#1D4E89] transition hover:border-[#1D4E89] hover:bg-[#E7F0FA]"
+              >
+                <QrCode className="h-5 w-5" />
+              </button>
+
+              {copiedCode ? (
+                <span
+                  data-testid="copy-code-toast"
+                  className="rounded-full bg-[#E8F3EB] px-2.5 py-1 text-[11px] font-bold text-[#2E6F40]"
+                >
+                  കോഡ് കോപ്പി ചെയ്തു! കൂട്ടുകാർക്ക് അയക്കൂ
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -257,6 +281,7 @@ export function RoomLobby() {
             <button
               type="button"
               data-testid="whatsapp-share-btn"
+              data-whatsapp-text={buildWhatsAppMessage()}
               onClick={shareOnWhatsApp}
               className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#25D366] px-3.5 py-2 font-display text-xs font-bold text-[#1E2433] hover:bg-[#20bd5a] sm:text-sm"
             >
@@ -410,14 +435,14 @@ export function RoomLobby() {
                     <p className="mt-2 line-clamp-1 font-display text-sm font-bold text-[#1E2433]">
                       {player.name}
                     </p>
-                    <span className="text-[11px] font-semibold text-[#1E2433]/55">
+                    <span className="text-[11px] font-bold text-[#2E6F40]">
                       {isMe
-                        ? 'You'
+                        ? '✅ Ready (You)'
                         : player.isHost
-                          ? 'Host'
+                          ? '✅ Host'
                           : player.isBot
-                            ? 'Bot'
-                            : 'Ready'}
+                            ? '🤖 Bot'
+                            : '✅ Ready'}
                     </span>
                   </div>
                 );
@@ -586,6 +611,12 @@ export function RoomLobby() {
       <GameRulesModal
         game={showRulesModal ? activeGame : null}
         onClose={() => setShowRulesModal(false)}
+      />
+      <QrInviteModal
+        isOpen={showQrModal}
+        roomCode={room.code}
+        inviteUrl={`https://matrix-games-one.vercel.app/room/${room.code}`}
+        onClose={() => setShowQrModal(false)}
       />
     </div>
   );

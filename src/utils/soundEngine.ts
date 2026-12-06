@@ -298,6 +298,48 @@ class SoundEngine {
   public playNote(freq: number, duration = 0.24) {
     this.playTone(freq, duration, 'triangle', 0.14, 0);
   }
+
+  /** Funny descending cartoon slide whistle for Snake bite ("അയ്യോ!") */
+  public playSnakeBite() {
+    this.playTone(760, 0.36, 'sawtooth', 0.085, 0, 145);
+    this.playTone(460, 0.28, 'triangle', 0.1, 0.1, 110);
+    if (this.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate([60, 40, 80]);
+      } catch {
+        // Ignore unsupported vibration
+      }
+    }
+  }
+
+  /** Cheerful ascending xylophone arpeggio for Ladder climb */
+  public playLadderClimb() {
+    const notes = [523.25, 587.33, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 0.12, 'triangle', 0.11, idx * 0.055);
+    });
+  }
+
+  /** Short playful two-tone siren chirp when Police catches Kallan */
+  public playPoliceSiren() {
+    this.playTone(740, 0.12, 'triangle', 0.11, 0, 980);
+    this.playTone(980, 0.12, 'triangle', 0.11, 0.12, 740);
+    this.playTone(740, 0.14, 'triangle', 0.11, 0.24, 1040);
+  }
+
+  /** Energetic Chenda percussion roll on match victory */
+  public playVictoryChenda() {
+    [0, 0.07, 0.14, 0.22, 0.31].forEach((offset, idx) => {
+      this.playTone(idx % 2 === 0 ? 190 : 260, 0.08, 'triangle', 0.16, offset, 110);
+    });
+    this.playFanfare();
+  }
+
+  /** Playful boing/pop sound for quick Malayalam reaction chips */
+  public playReactionPop() {
+    this.playTone(420, 0.11, 'sine', 0.12, 0, 860);
+    this.playTone(620, 0.08, 'triangle', 0.08, 0.06, 940);
+  }
 }
 
 export const soundEngine = new SoundEngine();

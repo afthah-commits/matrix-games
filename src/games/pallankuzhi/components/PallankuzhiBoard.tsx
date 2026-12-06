@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { isPitOwnedByTurn } from '../engine';
+import type { BoardThemeId } from '../../../utils/boardThemes';
 
 interface PallankuzhiBoardProps {
   pits: number[];
@@ -10,6 +11,7 @@ interface PallankuzhiBoardProps {
   p1Name: string;
   p2Name: string;
   animating: boolean;
+  themeId?: BoardThemeId;
   onPickPit: (pitIndex: number) => void;
 }
 
@@ -36,6 +38,7 @@ export function PallankuzhiBoard({
   p1Name,
   p2Name,
   animating,
+  themeId = 'wood',
   onPickPit,
 }: PallankuzhiBoardProps) {
   // Top row displays P2 pits right-to-left: [13, 12, 11, 10, 9, 8, 7]
@@ -78,11 +81,19 @@ export function PallankuzhiBoard({
     );
   };
 
+  const boardGradient =
+    themeId === 'leaf'
+      ? 'linear-gradient(145deg, #166534 0%, #14532d 50%, #064e3b 100%)'
+      : themeId === 'neon'
+        ? 'linear-gradient(145deg, #0f172a 0%, #1e1b4b 55%, #090d16 100%)'
+        : 'linear-gradient(145deg, #8B5A2B 0%, #6F451E 50%, #5B3716 100%)';
+
   return (
     <div
+      data-board-theme={themeId}
       className="rounded-3xl border-2 border-[#1E2433] p-3 shadow-[0_8px_0_#1E2433] sm:p-5"
       style={{
-        background: 'linear-gradient(145deg, #8B5A2B 0%, #6F451E 50%, #5B3716 100%)',
+        background: boardGradient,
       }}
     >
       {/* Top Player Label */}

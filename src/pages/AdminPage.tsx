@@ -1,20 +1,23 @@
 import { Bug, CheckCircle2, Lock, Megaphone, Trash2, Users } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AvatarBadge } from '../components/common/AvatarBadge';
+import { useSound } from '../context/SoundContext';
 import {
   deleteBugReport,
-  listBugReports,
-  listVisitors,
   markBugReportFixed,
   publishAnnouncement,
   subscribeAnnouncement,
+  subscribeBugReports,
+  subscribePresenceCount,
+  subscribeVisitors,
   type BugReportRecord,
   type VisitorRecord,
 } from '../services/communityService';
 
-const EXPECTED_PIN = import.meta.env.VITE_ADMIN_PIN || '2121';
+const EXPECTED_PIN = import.meta.env.VITE_ADMIN_PIN || '2122';
 
 export function AdminPage() {
+  const { sound } = useSound();
   const [pin, setPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [pinError, setPinError] = useState('');
@@ -22,32 +25,84 @@ export function AdminPage() {
 
   const [visitors, setVisitors] = useState<VisitorRecord[]>([]);
   const [bugs, setBugs] = useState<BugReportRecord[]>([]);
+  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [newVisitorIds, setNewVisitorIds] = useState<Set<string>>(new Set());
+  const [newBugIds, setNewBugIds] = useState<Set<string>>(new Set());
   const [noticeText, setNoticeText] = useState('');
   const [activeNotice, setActiveNotice] = useState<string>('');
   const [savedToast, setSavedToast] = useState('');
 
-  const refreshData = useCallback(async () => {
-    const [v, b] = await Promise.all([listVisitors(), listBugReports()]);
-    setVisitors(v);
-    setBugs(b);
-  }, []);
+  const initVisitorsRef = useRef(false);
+  const seenVisitorsRef = useRef<Set<string>>(new Set());
+  const initBugsRef = useRef(false);
+  const seenBugsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!unlocked) return;
-    void refreshData();
-    const unsub = subscribeAnnouncement((ann) => {
+
+    const unsubPresence = subscribePresenceCount(setOnlineCount);
+
+    const unsubVisitors = subscribeVisitors((list) => {
+      if (!initVisitorsRef.current) {
+        initVisitorsRef.current = true;
+        list.forEach((v) => seenVisitorsRef.current.add(v.id));
+      } else {
+        const arrived: string[] = [];
+        list.forEach((v) => {
+          if (!seenVisitorsRef.current.has(v.id)) {
+            seenVisitorsRef.current.add(v.id);
+            arrived.push(v.id);
+          }
+        });
+        if (arrived.length > 0) {
+          sound.playPop();
+          setNewVisitorIds((prev) => new Set([...prev, ...arrived]));
+        }
+      }
+      setVisitors(list);
+    });
+
+    const unsubBugs = subscribeBugReports((list) => {
+      if (!initBugsRef.current) {
+        initBugsRef.current = true;
+        list.forEach((b) => seenBugsRef.current.add(b.id));
+      } else {
+        const arrived: string[] = [];
+        list.forEach((b) => {
+          if (!seenBugsRef.current.has(b.id)) {
+            seenBugsRef.current.add(b.id);
+            arrived.push(b.id);
+          }
+        });
+        if (arrived.length > 0) {
+          sound.playPoliceReveal();
+          setNewBugIds((prev) => new Set([...prev, ...arrived]));
+        }
+      }
+      setBugs(list);
+    });
+
+    const unsubAnn = subscribeAnnouncement((ann) => {
       setActiveNotice(ann?.text || '');
       if (ann?.text) setNoticeText(ann.text);
     });
-    return () => unsub();
-  }, [refreshData, unlocked]);
+
+    return () => {
+      unsubPresence();
+      unsubVisitors();
+      unsubBugs();
+      unsubAnn();
+    };
+  }, [sound, unlocked]);
 
   const handleUnlock = (e: FormEvent) => {
     e.preventDefault();
     if (pin.trim() === EXPECTED_PIN) {
+      sound.playCatchSuccess();
       setUnlocked(true);
       setPinError('');
     } else {
+      sound.playEliminate();
       setPinError('Incorrect PIN');
     }
   };
@@ -102,19 +157,18 @@ export function AdminPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 shadow-[0_4px_0_#1E2433]">
         <div>
           <h1 className="font-display text-xl font-bold text-[#1E2433]">
-            Matrix Games Admin
+            Matrix Games Live Admin
           </h1>
           <p className="text-xs font-semibold text-[#1E2433]/60">
-            Visitors, Bug Reports &amp; Live Malayalam Announcement
+            Real-time Firebase Streams &bull; Zero Refresh Needed
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshData()}
-          className="rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-3 py-1.5 text-xs font-bold text-[#1E2433]"
+        <span
+          data-testid="admin-presence-badge"
+          className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2E6F40]/40 bg-[#E8F3EB] px-3 py-1 text-xs font-extrabold text-[#2E6F40]"
         >
-          Refresh
-        </button>
+          🟢 {onlineCount} Online Now
+        </span>
       </div>
 
       {/* 3 Tabs */}
@@ -174,7 +228,14 @@ export function AdminPage() {
                   <div className="flex items-center gap-2.5">
                     <AvatarBadge avatar={v.avatar} size="sm" />
                     <div>
-                      <p className="font-display text-sm font-bold text-[#1E2433]">{v.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-display text-sm font-bold text-[#1E2433]">{v.name}</p>
+                        {newVisitorIds.has(v.id) ? (
+                          <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
+                            NEW
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="text-[11px] text-[#1E2433]/60">{v.device}</p>
                     </div>
                   </div>
@@ -204,6 +265,11 @@ export function AdminPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {newBugIds.has(b.id) ? (
+                        <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
+                          NEW
+                        </span>
+                      ) : null}
                       <span className="rounded-full bg-[#E7F0FA] px-2 py-0.5 text-[10px] font-bold text-[#1D4E89]">
                         {b.gameTitle}
                       </span>
@@ -228,10 +294,7 @@ export function AdminPage() {
                     {b.status !== 'fixed' ? (
                       <button
                         type="button"
-                        onClick={async () => {
-                          await markBugReportFixed(b.id);
-                          await refreshData();
-                        }}
+                        onClick={() => void markBugReportFixed(b.id)}
                         className="inline-flex items-center gap-1 rounded-xl border border-[#2E6F40]/40 bg-[#E8F3EB] px-2.5 py-1.5 text-xs font-bold text-[#2E6F40]"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -240,10 +303,7 @@ export function AdminPage() {
                     ) : null}
                     <button
                       type="button"
-                      onClick={async () => {
-                        await deleteBugReport(b.id);
-                        await refreshData();
-                      }}
+                      onClick={() => void deleteBugReport(b.id)}
                       aria-label="Delete bug report"
                       className="rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] p-1.5 text-[#D95D39]"
                     >

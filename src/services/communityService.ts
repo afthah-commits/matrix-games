@@ -1,4 +1,4 @@
-import { get, onValue, push, ref, remove, set, update } from 'firebase/database';
+import { get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import type { AvatarId } from '../types/room';
 import { getFirebaseDatabase } from './firebaseConfig';
 
@@ -6,10 +6,23 @@ const VISITOR_LOGGED_KEY = 'matrix_visitor_logged_v1';
 const LOCAL_VISITORS_KEY = 'matrix_local_visitors_v1';
 const LOCAL_BUGS_KEY = 'matrix_local_bug_reports_v1';
 const LOCAL_ANNOUNCEMENT_KEY = 'matrix_local_announcement_v1';
+const LOCAL_PRESENCE_KEY = 'matrix_local_presence_v1';
 const LOCAL_COINS_KEY = 'matrix_coins_v1';
 const LOCAL_LEADERBOARD_KEY = 'matrix_local_leaderboard_v1';
 const FAVORITES_KEY = 'matrix_favorites_v1';
 const RECENT_GAMES_KEY = 'matrix_recent_games_v1';
+
+const communityChannel =
+  typeof window !== 'undefined' && 'BroadcastChannel' in window
+    ? new BroadcastChannel('matrix_community_sync_v1')
+    : null;
+
+function notifyCommunity(topic: 'visitors' | 'bugs' | 'presence' | 'announcement') {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(`matrix:${topic}-updated`));
+  }
+  communityChannel?.postMessage({ topic });
+}
 
 export interface VisitorRecord {
   id: string;
@@ -98,9 +111,10 @@ export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise
 
   const existing = readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
   writeLocalJson(LOCAL_VISITORS_KEY, [
-    { id: `v_${Date.now()}`, ...entry },
+    { id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...entry },
     ...existing.slice(0, 99),
   ]);
+  notifyCommunity('visitors');
 }
 
 export async function listVisitors(): Promise<VisitorRecord[]> {
@@ -118,6 +132,42 @@ export async function listVisitors(): Promise<VisitorRecord[]> {
     }
   }
   return readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
+}
+
+export function subscribeVisitors(callback: (visitors: VisitorRecord[]) => void): () => void {
+  const db = getFirebaseDatabase();
+  if (db) {
+    const unsub = onValue(ref(db, 'visitors'), (snap) => {
+      if (!snap.exists()) {
+        callback([]);
+        return;
+      }
+      const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
+      callback(
+        Object.entries(val)
+          .map(([id, item]) => ({ id, ...item }))
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+      );
+    });
+    return () => unsub();
+  }
+
+  const emitLocal = () => callback(readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []));
+  emitLocal();
+  const onMsg = (ev: MessageEvent<{ topic?: string }>) => {
+    if (ev.data?.topic === 'visitors') emitLocal();
+  };
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LOCAL_VISITORS_KEY) emitLocal();
+  };
+  window.addEventListener('matrix:visitors-updated', emitLocal);
+  window.addEventListener('storage', onStorage);
+  communityChannel?.addEventListener('message', onMsg);
+  return () => {
+    window.removeEventListener('matrix:visitors-updated', emitLocal);
+    window.removeEventListener('storage', onStorage);
+    communityChannel?.removeEventListener('message', onMsg);
+  };
 }
 
 export async function submitBugReport(payload: {
@@ -148,9 +198,13 @@ export async function submitBugReport(payload: {
     }
   }
 
-  const created: BugReportRecord = { id: `bug_${Date.now()}`, ...base };
+  const created: BugReportRecord = {
+    id: `bug_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    ...base,
+  };
   const existing = readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
   writeLocalJson(LOCAL_BUGS_KEY, [created, ...existing.slice(0, 99)]);
+  notifyCommunity('bugs');
   return created;
 }
 
@@ -171,6 +225,42 @@ export async function listBugReports(): Promise<BugReportRecord[]> {
   return readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []);
 }
 
+export function subscribeBugReports(callback: (bugs: BugReportRecord[]) => void): () => void {
+  const db = getFirebaseDatabase();
+  if (db) {
+    const unsub = onValue(ref(db, 'bugReports'), (snap) => {
+      if (!snap.exists()) {
+        callback([]);
+        return;
+      }
+      const val = snap.val() as Record<string, Omit<BugReportRecord, 'id'>>;
+      callback(
+        Object.entries(val)
+          .map(([id, item]) => ({ id, ...item }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      );
+    });
+    return () => unsub();
+  }
+
+  const emitLocal = () => callback(readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []));
+  emitLocal();
+  const onMsg = (ev: MessageEvent<{ topic?: string }>) => {
+    if (ev.data?.topic === 'bugs') emitLocal();
+  };
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LOCAL_BUGS_KEY) emitLocal();
+  };
+  window.addEventListener('matrix:bugs-updated', emitLocal);
+  window.addEventListener('storage', onStorage);
+  communityChannel?.addEventListener('message', onMsg);
+  return () => {
+    window.removeEventListener('matrix:bugs-updated', emitLocal);
+    window.removeEventListener('storage', onStorage);
+    communityChannel?.removeEventListener('message', onMsg);
+  };
+}
+
 export async function markBugReportFixed(id: string): Promise<void> {
   const db = getFirebaseDatabase();
   if (db) {
@@ -186,6 +276,7 @@ export async function markBugReportFixed(id: string): Promise<void> {
     LOCAL_BUGS_KEY,
     existing.map((b) => (b.id === id ? { ...b, status: 'fixed' } : b))
   );
+  notifyCommunity('bugs');
 }
 
 export async function deleteBugReport(id: string): Promise<void> {
@@ -203,6 +294,89 @@ export async function deleteBugReport(id: string): Promise<void> {
     LOCAL_BUGS_KEY,
     existing.filter((b) => b.id !== id)
   );
+  notifyCommunity('bugs');
+}
+
+export function startPresenceTracking(sessionId: string): () => void {
+  const db = getFirebaseDatabase();
+  if (db) {
+    const connRef = ref(db, '.info/connected');
+    const presenceRef = ref(db, `presence/${sessionId}`);
+    const unsub = onValue(connRef, (snap) => {
+      if (snap.val() === true) {
+        void onDisconnect(presenceRef).remove();
+        void set(presenceRef, { connectedAt: serverTimestamp() });
+      }
+    });
+    return () => {
+      unsub();
+      void remove(presenceRef).catch(() => {});
+    };
+  }
+
+  const touchLocal = () => {
+    const now = Date.now();
+    const map = readLocalJson<Record<string, number>>(LOCAL_PRESENCE_KEY, {});
+    for (const [k, ts] of Object.entries(map)) {
+      if (now - ts > 30000) delete map[k];
+    }
+    map[sessionId] = now;
+    writeLocalJson(LOCAL_PRESENCE_KEY, map);
+    notifyCommunity('presence');
+  };
+
+  const removeLocal = () => {
+    const map = readLocalJson<Record<string, number>>(LOCAL_PRESENCE_KEY, {});
+    delete map[sessionId];
+    writeLocalJson(LOCAL_PRESENCE_KEY, map);
+    notifyCommunity('presence');
+  };
+
+  touchLocal();
+  const interval = window.setInterval(touchLocal, 8000);
+  window.addEventListener('beforeunload', removeLocal);
+  return () => {
+    window.clearInterval(interval);
+    window.removeEventListener('beforeunload', removeLocal);
+    removeLocal();
+  };
+}
+
+export function subscribePresenceCount(callback: (count: number) => void): () => void {
+  const db = getFirebaseDatabase();
+  if (db) {
+    const unsub = onValue(ref(db, 'presence'), (snap) => {
+      if (!snap.exists()) {
+        callback(1);
+        return;
+      }
+      const val = snap.val() as Record<string, unknown>;
+      callback(Math.max(1, Object.keys(val).length));
+    });
+    return () => unsub();
+  }
+
+  const emitLocal = () => {
+    const now = Date.now();
+    const map = readLocalJson<Record<string, number>>(LOCAL_PRESENCE_KEY, {});
+    const alive = Object.values(map).filter((ts) => now - ts <= 30000).length;
+    callback(Math.max(1, alive));
+  };
+  emitLocal();
+  const onMsg = (ev: MessageEvent<{ topic?: string }>) => {
+    if (ev.data?.topic === 'presence') emitLocal();
+  };
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === LOCAL_PRESENCE_KEY) emitLocal();
+  };
+  window.addEventListener('matrix:presence-updated', emitLocal);
+  window.addEventListener('storage', onStorage);
+  communityChannel?.addEventListener('message', onMsg);
+  return () => {
+    window.removeEventListener('matrix:presence-updated', emitLocal);
+    window.removeEventListener('storage', onStorage);
+    communityChannel?.removeEventListener('message', onMsg);
+  };
 }
 
 export function subscribeAnnouncement(

@@ -2,9 +2,11 @@ import confetti from 'canvas-confetti';
 import { ArrowLeft, Shield } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { getBotRoutineDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
@@ -23,6 +25,7 @@ import type { AshtapadamGameState } from './types';
 export function AshtapadamGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as AshtapadamGameState | null | undefined;
 
@@ -174,10 +177,20 @@ export function AshtapadamGame(_props: GameComponentProps) {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-2">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-4 w-4" />
+            {room.code}
+          </span>
+        </div>
       </div>
 
       {gameState.phase === 'finished' ? (
@@ -230,6 +243,7 @@ export function AshtapadamGame(_props: GameComponentProps) {
               gameState={gameState}
               movableTokenIds={movableIds}
               myPlayerId={profile.id}
+              themeId={themeId}
               onMoveToken={(tid) => handleMove(tid)}
             />
 

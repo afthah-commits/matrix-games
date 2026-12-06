@@ -1,16 +1,19 @@
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import type { KattakaliGameState } from '../types';
+import { BOARD_THEMES, type BoardThemeId } from '../../../utils/boardThemes';
 
 interface KattakaliBoardProps {
   gameState: KattakaliGameState;
   isMyTurn: boolean;
+  themeId?: BoardThemeId;
   onDrawEdge: (edgeKey: string) => void;
 }
 
 export function KattakaliBoard({
   gameState,
   isMyTurn,
+  themeId = 'leaf',
   onDrawEdge,
 }: KattakaliBoardProps) {
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
@@ -55,8 +58,21 @@ export function KattakaliBoard({
 
   const allEdges = [...horizontalEdges, ...verticalEdges];
 
+  const themeCfg = BOARD_THEMES[themeId];
+  const boardContainerClass =
+    themeId === 'leaf'
+      ? 'notebook-grid border-[#2E6F40]'
+      : themeId === 'wood'
+        ? 'bg-[#FEF3C7] border-[#78350F]'
+        : 'bg-[#0F172A] border-[#22D3EE]';
+
   return (
-    <div className="notebook-grid mx-auto w-full max-w-[490px] rounded-3xl border-2 border-[#1E2433] p-3 shadow-[0_8px_0_#1E2433] sm:p-5">
+    <div
+      data-board-theme={themeId}
+      className={`mx-auto w-full max-w-[490px] rounded-3xl border-2 p-3 shadow-[0_8px_0_#1E2433] sm:p-5 ${boardContainerClass}`}
+      style={themeId === 'leaf' ? undefined : { backgroundImage: 'none' }}
+    >
+      <span className="sr-only">{themeCfg.labelMl}</span>
       <svg
         viewBox={`0 0 ${viewSize} ${viewSize}`}
         className="h-auto w-full select-none touch-manipulation"

@@ -327,11 +327,12 @@ export function VadamvaliGame(_props: GameComponentProps) {
                     <>
                       <button
                         type="button"
+                        data-testid="instant-rematch-btn"
                         onClick={handlePlayAgain}
                         className="btn-tactile inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3 font-display text-sm font-bold text-white"
                       >
                         <RotateCcw className="h-4 w-4" />
-                        Play Again
+                        വീണ്ടും കളിക്കാം 🔁 (Play Again)
                       </button>
                       <button
                         type="button"

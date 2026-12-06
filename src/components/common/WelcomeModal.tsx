@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import { recordVisitorOnce } from '../../services/communityService';
@@ -13,6 +14,9 @@ const WELCOME_AVATAR_KEY = 'matrix_player_avatar';
 export function WelcomeModal() {
   const { profile, updateProfile } = useRoom();
   const { sound } = useSound();
+  const location = useLocation();
+  const isSpecialRoute =
+    location.pathname.startsWith('/room/') || location.pathname.startsWith('/admin');
 
   const [open, setOpen] = useState<boolean>(() => {
     try {
@@ -26,7 +30,7 @@ export function WelcomeModal() {
   );
   const [avatar, setAvatar] = useState<AvatarId>(profile.avatar || 'mundu');
 
-  if (!open) return null;
+  if (!open || isSpecialRoute) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();

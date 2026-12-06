@@ -2,9 +2,11 @@ import confetti from 'canvas-confetti';
 import { ArrowLeft, Flame, Shield, Timer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
@@ -18,6 +20,7 @@ import type { KattakaliGameState } from './types';
 export function KattakaliGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as KattakaliGameState | null | undefined;
   const [secondsLeft, setSecondsLeft] = useState<number>(30);
@@ -207,6 +210,14 @@ export function KattakaliGame(_props: GameComponentProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
           {gameState.phase === 'playing' && gameState.settings.turnSeconds > 0 ? (
             <span
               className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
@@ -306,6 +317,7 @@ export function KattakaliGame(_props: GameComponentProps) {
             <KattakaliBoard
               gameState={gameState}
               isMyTurn={isMyTurn}
+              themeId={themeId}
               onDrawEdge={(key) => handleDrawEdge(key)}
             />
 

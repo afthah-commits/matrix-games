@@ -133,6 +133,7 @@ export function DrawingCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
+          style={{ touchAction: 'none', userSelect: 'none', overscrollBehaviorX: 'none' }}
           className={`aspect-[4/3] w-full touch-none select-none ${
             canDraw ? 'cursor-crosshair' : 'cursor-default'
           }`}

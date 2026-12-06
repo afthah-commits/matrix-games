@@ -1,8 +1,8 @@
-import { HelpCircle, LogOut, Settings } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, HelpCircle, LogOut, Settings } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { AvatarBadge } from '../components/common/AvatarBadge';
 import { GameRulesModal } from '../components/hub/GameRulesModal';
-import { JoinCreateModal } from '../components/hub/JoinCreateModal';
 import { GameErrorBoundary } from '../components/room/GameErrorBoundary';
 import { GameStatusBanner } from '../components/room/GameStatusBanner';
 import { RoomLobby } from '../components/room/RoomLobby';
@@ -10,7 +10,10 @@ import { GAMES_REGISTRY, getGameById } from '../config/gamesRegistry';
 import { useRoom } from '../context/RoomContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSound } from '../context/SoundContext';
+import { recordVisitorOnce } from '../services/communityService';
 import { syncEngine } from '../services/syncEngine';
+import type { AvatarId } from '../types/room';
+import { AVATAR_OPTIONS } from '../utils/avatars';
 import { getUiText } from '../utils/i18n';
 import { normalizeRoomCode } from '../utils/roomCode';
 
@@ -19,19 +22,55 @@ export function RoomPage() {
   const navigate = useNavigate();
   const code = normalizeRoomCode(rawParam || '');
 
-  const { room, profile, joinRoom, leaveRoom, mutateRoomState } = useRoom();
+  const { room, profile, updateProfile, joinRoom, leaveRoom, mutateRoomState } = useRoom();
   const { settings, openSettings } = useSettings();
   const { sound } = useSound();
 
   const [checking, setChecking] = useState(true);
   const [roomExists, setRoomExists] = useState(true);
   const [needsProfileModal, setNeedsProfileModal] = useState(false);
+  const [inlineName, setInlineName] = useState('');
+  const [inlineAvatar, setInlineAvatar] = useState<AvatarId>(profile.avatar || 'mundu');
+  const [joiningSeat, setJoiningSeat] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showStartedFlash, setShowStartedFlash] = useState(false);
   const prevStatusRef = useRef<string | null>(null);
 
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
+
+  // Keep mobile screen awake automatically while inside an active room
+  useEffect(() => {
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let active = true;
+
+    const requestLock = async () => {
+      if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+      try {
+        const lock = await (
+          navigator as Navigator & {
+            wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+          }
+        ).wakeLock?.request('screen');
+        if (active && lock) sentinel = lock;
+        else if (lock) await lock.release().catch(() => {});
+      } catch {
+        // Ignore unsupported/power-save denials
+      }
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void requestLock();
+    };
+
+    void requestLock();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+      void sentinel?.release().catch(() => {});
+    };
+  }, []);
 
   const gsMeta = room?.gameState as
     | { phase?: string; roundNumber?: number; round?: number }
@@ -57,6 +96,8 @@ export function RoomPage() {
     prevStatusRef.current = currStatus;
   }, [room?.status]);
 
+  const hasMySlot = Boolean(room?.code === code && room.players?.[profile.id]);
+
   useEffect(() => {
     let active = true;
 
@@ -69,7 +110,13 @@ export function RoomPage() {
         return;
       }
 
-      if (room?.code === code) {
+      const savedName = (
+        profile.name ||
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('matrix_player_name') : '') ||
+        ''
+      ).trim();
+
+      if (room?.code === code && hasMySlot) {
         if (active) {
           setRoomExists(true);
           setNeedsProfileModal(false);
@@ -78,7 +125,7 @@ export function RoomPage() {
         return;
       }
 
-      const found = await syncEngine.getRoom(code);
+      const found = room?.code === code ? room : await syncEngine.getRoom(code);
       if (!active) return;
 
       if (!found) {
@@ -89,10 +136,10 @@ export function RoomPage() {
 
       setRoomExists(true);
 
-      if (profile.name.trim()) {
+      if (savedName) {
         const ok = await joinRoom(code);
         if (active) {
-          setNeedsProfileModal(!ok);
+          setNeedsProfileModal(!ok && !found.locked);
           setChecking(false);
         }
       } else {
@@ -101,11 +148,29 @@ export function RoomPage() {
       }
     }
 
-    checkAndJoin();
+    void checkAndJoin();
     return () => {
       active = false;
     };
-  }, [code, joinRoom, profile.name, room?.code]);
+  }, [code, hasMySlot, joinRoom, profile.id, profile.name, room]);
+
+  const handleInlineJoinSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (joiningSeat) return;
+    const clean = inlineName.trim() || 'ചങ്ങാതി';
+    setJoiningSeat(true);
+    sound.playCatchSuccess();
+    try {
+      const updated = updateProfile(clean, inlineAvatar);
+      void recordVisitorOnce(clean, inlineAvatar);
+      const ok = await joinRoom(code, updated);
+      if (ok) {
+        setNeedsProfileModal(false);
+      }
+    } finally {
+      setJoiningSeat(false);
+    }
+  };
 
   if (checking) {
     return (
@@ -143,22 +208,77 @@ export function RoomPage() {
     );
   }
 
-  if (needsProfileModal || !room) {
+  if (needsProfileModal || !room || !hasMySlot) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-10">
-        <JoinCreateModal
-          isOpen
-          initialMode="join"
-          initialGameId={GAMES_REGISTRY[0].id}
-          initialRoomCode={code}
-          onClose={() => navigate('/')}
-          onEnteredRoom={(joinedCode) => {
-            setNeedsProfileModal(false);
-            if (joinedCode !== code) {
-              navigate(`/room/${joinedCode}`);
-            }
-          }}
-        />
+      <main className="mx-auto max-w-md px-4 py-8">
+        <form
+          data-testid="room-inline-join"
+          onSubmit={handleInlineJoinSubmit}
+          className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 shadow-[0_8px_0_#1E2433]"
+        >
+          <div className="text-center">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3EB] px-3 py-1 text-xs font-bold text-[#2E6F40]">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Room {code}
+            </span>
+            <h1 className="font-display mt-2 text-xl font-bold text-[#1E2433]">
+              കയറാൻ നിങ്ങളുടെ പേര് നൽകൂ!
+            </h1>
+            <p className="mt-0.5 text-xs font-medium text-[#1E2433]/65">
+              Enter your name &amp; pick an avatar to claim your seat in Room {code}.
+            </p>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="inline-join-name" className="block text-xs font-bold text-[#1E2433]/75">
+              നിങ്ങളുടെ പേര് (Your Name)
+            </label>
+            <input
+              id="inline-join-name"
+              data-testid="inline-join-name"
+              type="text"
+              maxLength={18}
+              required
+              autoFocus
+              value={inlineName}
+              onChange={(e) => setInlineName(e.target.value)}
+              placeholder="ഉദാ: റാഫി / Rafi"
+              className="mt-1 min-h-[46px] w-full rounded-2xl border-2 border-[#1E2433]/20 bg-[#FAF7F0] px-3.5 text-sm font-bold text-[#1E2433] outline-none focus:border-[#2E6F40] focus:bg-white"
+            />
+          </div>
+
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {AVATAR_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setInlineAvatar(opt.id);
+                }}
+                className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2 transition ${
+                  inlineAvatar === opt.id
+                    ? 'border-[#1E2433] bg-[#FFF4CE] shadow-[0_2px_0_#1E2433]'
+                    : 'border-[#1E2433]/15 bg-[#FAF7F0]'
+                }`}
+              >
+                <AvatarBadge avatar={opt.id} size="sm" />
+                <span className="line-clamp-1 text-[10px] font-bold text-[#1E2433]">
+                  {opt.malayalamHint}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={joiningSeat}
+            data-testid="inline-join-submit"
+            className="btn-tactile mt-5 flex min-h-[48px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-base font-bold text-white hover:bg-[#255b34]"
+          >
+            {joiningSeat ? 'Joining...' : '✅ റൂമിൽ കയറാം (Join Seat)'}
+          </button>
+        </form>
       </main>
     );
   }

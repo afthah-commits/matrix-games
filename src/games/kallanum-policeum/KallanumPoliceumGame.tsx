@@ -57,7 +57,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
       ) {
         lastOutcomeRoundRef.current = gameState.lastOutcome.roundNumber;
         if (gameState.lastOutcome.allThievesCaught) {
-          sound.playCatchSuccess();
+          sound.playPoliceSiren();
           confetti({
             particleCount: 55,
             spread: 60,

@@ -1,11 +1,13 @@
 import { motion } from 'framer-motion';
 import { getCoordForStep, SAFE_COORDS } from '../engine';
 import type { AshtapadamGameState } from '../types';
+import type { BoardThemeId } from '../../../utils/boardThemes';
 
 interface AshtapadamBoardProps {
   gameState: AshtapadamGameState;
   movableTokenIds: number[];
   myPlayerId: string;
+  themeId?: BoardThemeId;
   onMoveToken: (tokenId: number) => void;
 }
 
@@ -13,6 +15,7 @@ export function AshtapadamBoard({
   gameState,
   movableTokenIds,
   myPlayerId,
+  themeId = 'wood',
   onMoveToken,
 }: AshtapadamBoardProps) {
   const movableSet = new Set(movableTokenIds);
@@ -40,8 +43,18 @@ export function AshtapadamBoard({
     });
   });
 
+  const boardSurfaceClass =
+    themeId === 'leaf'
+      ? 'border-[#166534] bg-[#ECFDF5]'
+      : themeId === 'neon'
+        ? 'border-[#22D3EE] bg-[#0F172A]'
+        : 'border-[#1E2433] bg-[#F5ECD7]';
+
   return (
-    <div className="mx-auto w-full max-w-[460px] rounded-3xl border-2 border-[#1E2433] bg-[#F5ECD7] p-3 shadow-[0_8px_0_#1E2433] sm:p-4">
+    <div
+      data-board-theme={themeId}
+      className={`mx-auto w-full max-w-[460px] rounded-3xl border-2 p-3 shadow-[0_8px_0_#1E2433] sm:p-4 ${boardSurfaceClass}`}
+    >
       <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
         {Array.from({ length: 5 }).map((_, r) =>
           Array.from({ length: 5 }).map((__, c) => {

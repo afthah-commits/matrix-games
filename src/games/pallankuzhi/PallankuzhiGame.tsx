@@ -2,9 +2,11 @@ import confetti from 'canvas-confetti';
 import { ArrowLeft, Crown, Eye, RotateCcw, Shield, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
@@ -21,6 +23,7 @@ import type { PallankuzhiGameState, SowingStep } from './types';
 export function PallankuzhiGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as PallankuzhiGameState | null | undefined;
   const [animStep, setAnimStep] = useState<SowingStep | null>(null);
@@ -208,10 +211,20 @@ export function PallankuzhiGame(_props: GameComponentProps) {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-2">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-4 w-4" />
+            {room.code}
+          </span>
+        </div>
       </div>
 
       {spectatorIds.length > 0 ? (
@@ -235,6 +248,7 @@ export function PallankuzhiGame(_props: GameComponentProps) {
             p1Name={p1?.name || 'Player 1'}
             p2Name={p2?.name || 'Player 2'}
             animating={Boolean(animStep)}
+            themeId={themeId}
             onPickPit={(idx) => handlePickPit(idx)}
           />
 
@@ -271,11 +285,12 @@ export function PallankuzhiGame(_props: GameComponentProps) {
                   ) : null}
                   <button
                     type="button"
+                    data-testid="instant-rematch-btn"
                     onClick={() => handleNextMatch(false)}
                     className="btn-tactile inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#6D5D4B] px-5 py-3 font-display text-sm font-bold text-white"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    Rematch
+                    വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"

@@ -4,7 +4,7 @@ import { Crown, Home, RotateCcw } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSound } from '../../../context/SoundContext';
 import type { Player } from '../../../types/room';
-import { getAvatarMeta } from '../../../utils/avatars';
+import { AvatarBadge } from '../../../components/common/AvatarBadge';
 
 interface FinalPodiumProps {
   playersList: Player[];
@@ -25,7 +25,7 @@ export function FinalPodium({
   const winner = sorted[0];
 
   useEffect(() => {
-    sound.playFanfare();
+    sound.playVictoryChenda();
     confetti({
       particleCount: 95,
       spread: 75,
@@ -59,7 +59,6 @@ export function FinalPodium({
         <div className="mt-8 flex items-end justify-center gap-3 sm:gap-5">
           {podiumOrder.map((player) => {
             const rank = sorted.findIndex((p) => p.id === player.id) + 1;
-            const avatar = getAvatarMeta(player.avatar);
             const heightClass =
               rank === 1 ? 'h-36 bg-[#FDF5E2] border-[#E5A93B]' : rank === 2 ? 'h-28 bg-[#E7F0FA] border-[#1D4E89]' : 'h-24 bg-[#FCECE7] border-[#D95D39]';
 
@@ -77,11 +76,7 @@ export function FinalPodium({
                       👑
                     </span>
                   ) : null}
-                  <div
-                    className={`flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#1E2433] text-3xl ${avatar.bgClass}`}
-                  >
-                    {avatar.emoji}
-                  </div>
+                  <AvatarBadge avatar={player.avatar} size="lg" className="border-2 border-[#1E2433]" />
                 </div>
                 <p className="line-clamp-1 font-display text-sm font-bold text-[#1E2433]">
                   {player.name}
@@ -107,28 +102,25 @@ export function FinalPodium({
             Final Standings
           </h4>
           <div className="grid gap-2 sm:grid-cols-2">
-            {sorted.map((p, idx) => {
-              const avatar = getAvatarMeta(p.avatar);
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 py-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-hand text-lg font-bold text-[#D95D39]">
-                      #{idx + 1}
-                    </span>
-                    <span>{avatar.emoji}</span>
-                    <span className="font-display text-sm font-bold text-[#1E2433]">
-                      {p.name}
-                    </span>
-                  </div>
-                  <span className="font-hand text-lg font-bold text-[#2E6F40]">
-                    {p.score} pts
+            {sorted.map((p, idx) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-hand text-lg font-bold text-[#D95D39]">
+                    #{idx + 1}
+                  </span>
+                  <AvatarBadge avatar={p.avatar} size="xs" />
+                  <span className="font-display text-sm font-bold text-[#1E2433]">
+                    {p.name}
                   </span>
                 </div>
-              );
-            })}
+                <span className="font-hand text-lg font-bold text-[#2E6F40]">
+                  {p.score} pts
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -137,11 +129,12 @@ export function FinalPodium({
             <>
               <button
                 type="button"
+                data-testid="instant-rematch-btn"
                 onClick={onPlayAgain}
                 className="btn-tactile inline-flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3 font-display text-sm font-bold text-white hover:bg-[#255b34]"
               >
                 <RotateCcw className="h-4 w-4" />
-                Play Again
+                വീണ്ടും കളിക്കാം 🔁 (Play Again)
               </button>
               <button
                 type="button"

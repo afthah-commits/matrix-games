@@ -254,11 +254,12 @@ export function UltimateGame(_props: GameComponentProps) {
                   ) : null}
                   <button
                     type="button"
+                    data-testid="instant-rematch-btn"
                     onClick={() => handleNextMatch(false)}
                     className="btn-tactile inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] px-5 py-3 font-display text-sm font-bold text-white"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    Rematch
+                    വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"

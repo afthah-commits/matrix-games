@@ -363,10 +363,11 @@ export function CheckersGame(_props: GameComponentProps) {
                   )}
                   <button
                     type="button"
+                    data-testid="instant-rematch-btn"
                     onClick={() => void handleNextMatch(false)}
                     className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-extrabold text-white shadow"
                   >
-                    <RotateCcw className="h-4 w-4" /> Swap &amp; Rematch
+                    <RotateCcw className="h-4 w-4" /> വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"

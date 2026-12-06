@@ -12,6 +12,7 @@ import { SoundProvider } from './context/SoundContext';
 import { AdminPage } from './pages/AdminPage';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
+import { startPresenceTracking } from './services/communityService';
 
 function ScrollToTopOnRoute() {
   const { pathname } = useLocation();
@@ -26,11 +27,22 @@ export function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   useEffect(() => {
+    const sessionId =
+      sessionStorage.getItem('matrix_presence_sid') ||
+      `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    try {
+      sessionStorage.setItem('matrix_presence_sid', sessionId);
+    } catch {
+      // Ignore storage issues
+    }
+    const stopPresence = startPresenceTracking(sessionId);
+
     const onBug = () => setBugOpen(true);
     const onLb = () => setLeaderboardOpen(true);
     window.addEventListener('matrix:open-bug-report', onBug);
     window.addEventListener('matrix:open-leaderboard', onLb);
     return () => {
+      stopPresence();
       window.removeEventListener('matrix:open-bug-report', onBug);
       window.removeEventListener('matrix:open-leaderboard', onLb);
     };
@@ -53,14 +65,14 @@ export function App() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </div>
-              <footer className="border-t border-[#1E2433]/10 bg-[#FAF7F0]/80 px-4 py-3 text-center text-xs font-medium text-[#1E2433]/65">
-                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-3">
-                  <span>Matrix Games &bull; Built for Kerala Nostalgia Nights &amp; Bench Battles</span>
+              <footer className="border-t border-[#1E2433]/10 bg-[#FAF7F0]/80 px-3 py-2 text-center text-[11px] font-medium text-[#1E2433]/65">
+                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-2">
+                  <span>Matrix Games &bull; 51 Games</span>
                   <button
                     type="button"
                     data-testid="open-bug-report-btn"
                     onClick={() => setBugOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#D95D39]/30 bg-[#FCECE7] px-3 py-1 text-[11px] font-bold text-[#D95D39] transition hover:bg-[#fadcd3]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D95D39]/30 bg-[#FCECE7] px-2.5 py-0.5 text-[11px] font-bold text-[#D95D39] transition hover:bg-[#fadcd3]"
                   >
                     🐞 പ്രശ്നം അറിയിക്കാം
                   </button>

@@ -349,6 +349,12 @@ async function interactWithActiveGame(page, gameId) {
       await page.locator('[data-pambum-pos]').first().getAttribute('data-pambum-pos')
     );
     assert.equal(initialPos, 1, `Expected player to start on tile 1, got ${initialPos}`);
+    const themeBtn = page.locator('[data-testid="board-theme-btn"]');
+    await themeBtn.waitFor({ state: 'visible', timeout: 4000 });
+    const t0 = await themeBtn.getAttribute('data-board-theme');
+    await themeBtn.click();
+    const t1 = await themeBtn.getAttribute('data-board-theme');
+    assert.notEqual(t1, t0, 'Expected board theme button to cycle theme in Pambum Koniyum');
     const rollBtn = page.locator('[data-testid="pambum-roll-btn"]');
     await rollBtn.waitFor({ state: 'visible', timeout: 5000 });
     await rollBtn.click();
@@ -365,6 +371,12 @@ async function interactWithActiveGame(page, gameId) {
   }
 
   if (gameId === 'carrom-duel') {
+    const themeBtn = page.locator('[data-testid="board-theme-btn"]');
+    await themeBtn.waitFor({ state: 'visible', timeout: 4000 });
+    const t0 = await themeBtn.getAttribute('data-board-theme');
+    await themeBtn.click();
+    const t1 = await themeBtn.getAttribute('data-board-theme');
+    assert.notEqual(t1, t0, 'Expected board theme button to cycle theme in Carrom Duel');
     const canvas = page.locator('canvas').first();
     const box = await canvas.boundingBox();
     assert.ok(box && box.width > 100, 'Carrom canvas missing');
@@ -549,33 +561,127 @@ async function run() {
 
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="admin-pin-input"]', { timeout: 4000 });
-    await page.fill('[data-testid="admin-pin-input"]', '0000');
-    await page.locator('[data-testid="admin-pin-submit"]').click();
-    assert.equal(await page.locator('[data-testid="admin-dashboard"]').count(), 0, 'Wrong PIN unlocked admin');
     await page.fill('[data-testid="admin-pin-input"]', '2121');
     await page.locator('[data-testid="admin-pin-submit"]').click();
+    assert.equal(await page.locator('[data-testid="admin-dashboard"]').count(), 0, 'Old PIN 2121 must not unlock admin');
+    await page.fill('[data-testid="admin-pin-input"]', '2122');
+    await page.locator('[data-testid="admin-pin-submit"]').click();
     await page.waitForSelector('[data-testid="admin-dashboard"]', { timeout: 4000 });
+    await page.waitForSelector('[data-testid="admin-presence-badge"]', { timeout: 4000 });
     const adminText = await page.locator('[data-testid="admin-dashboard"]').innerText();
     assert.ok(adminText.includes('Visitors (1)') && adminText.includes('Bugs (1)'), `Unexpected Admin counts: ${adminText}`);
 
-    // 3. Verify Compact Home Page + Public Rooms Header Modal + Join Modal
+    // 2b. Verify Real-Time Live Admin Dashboard updates from a second tab without reload
+    const tab2 = await context.newPage();
+    await tab2.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await tab2.locator('[data-testid="open-bug-report-btn"]').click();
+    await tab2.waitForSelector('[data-testid="bug-report-modal"]', { timeout: 4000 });
+    await tab2.fill('[data-testid="bug-note-input"]', 'Live tab2 real-time bug ping');
+    await tab2.locator('[data-testid="bug-submit-btn"]').click();
+    await tab2.waitForSelector('[data-testid="bug-report-modal"]', { state: 'detached', timeout: 4000 });
+    await page.waitForFunction(
+      () => document.body.innerText.includes('Bugs (2)'),
+      { timeout: 5000 }
+    );
+    await page.getByRole('button', { name: /Bugs \(2\)/ }).click();
+    await page.waitForFunction(
+      () => document.body.innerText.includes('Live tab2 real-time bug ping') && document.body.innerText.includes('NEW'),
+      { timeout: 4000 }
+    );
+    await tab2.close();
+
+    // 3. Verify 3-Column Zero-Scroll Home + Navbar Presence + Install Button + 1-Card Rules + WhatsApp Room Join
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-game-id]');
+    await page.waitForSelector('[data-testid="navbar-presence-badge"]', { timeout: 4000 });
+    await page.waitForSelector('[data-testid="install-app-btn"]', { timeout: 4000 });
     const renderedCards = await page.locator('[data-game-id]').count();
     assert.equal(renderedCards, 51, `Expected 51 rendered GameCards, got ${renderedCards}`);
 
-    // Verify no inline PublicRoomsBoard on home screen & cards start immediately near top
+    // Verify no inline PublicRoomsBoard on home screen & >= 9 cards visible above fold in 3-column grid
     assert.equal(await page.locator('#public-rooms-board').count(), 0, 'PublicRoomsBoard should be in modal, not inline');
     const aboveFoldCount = await page.evaluate(() => {
       const cards = Array.from(document.querySelectorAll('[data-game-id]'));
       return cards.filter((c) => c.getBoundingClientRect().top < window.innerHeight).length;
     });
-    assert.ok(aboveFoldCount >= 6, `Expected >= 6 game cards visible above fold on mobile, got ${aboveFoldCount}`);
+    assert.ok(aboveFoldCount >= 9, `Expected >= 9 game cards visible above fold on 3-col mobile, got ${aboveFoldCount}`);
+
+    // Verify 1-card compact rules modal (?)
+    await page.locator('[data-open-rules="pambum-koniyum"]').click();
+    await page.waitForSelector('[data-testid="compact-rules-modal"]', { timeout: 4000 });
+    await page.getByRole('button', { name: 'Close rules' }).click();
+    await page.waitForSelector('[data-testid="compact-rules-modal"]', { state: 'detached', timeout: 4000 });
 
     // Open Public Rooms modal from top header button
     await page.locator('[data-open-public-rooms="true"]').click();
     await page.waitForSelector('#public-rooms-board');
     await page.getByRole('button', { name: 'Close Public Rooms' }).click();
+
+    // Verify WhatsApp Friends Room + Exact Share Format + Copy Toast + QR Modal + Direct /room/:code Link Auto-Seat Join
+    await page.locator('[data-play-game="pambum-koniyum"]').click();
+    await page.waitForSelector('[data-testid="two-button-launch-modal"]', { timeout: 4000 });
+    await page.locator('[data-open-friends-room="true"]').click();
+    await page.waitForURL(/\/room\/[A-Z0-9]+/, { timeout: 6000 });
+    const friendsCode = page.url().match(/\/room\/([A-Z0-9]+)/i)?.[1]?.toUpperCase();
+    assert.ok(friendsCode, 'Expected created friends room code in URL');
+
+    const waBtn = page.locator('[data-testid="whatsapp-share-btn"]');
+    await waBtn.waitFor({ state: 'visible', timeout: 4000 });
+    const waText = await waBtn.getAttribute('data-whatsapp-text');
+    assert.ok(
+      waText &&
+        waText.includes('— ഒരു കൈ നോക്കിയാലോ? ✨') &&
+        waText.includes(`റൂം കോഡ്: ${friendsCode} | Matrix Games`) &&
+        waText.includes(`https://matrix-games-one.vercel.app/room/${friendsCode}`),
+      `Unexpected WhatsApp share format: ${waText}`
+    );
+
+    await page.locator('[data-testid="room-code-copy-pill"]').click();
+    await page.waitForSelector('[data-testid="copy-code-toast"]', { timeout: 3000 });
+
+    await page.locator('[data-testid="open-qr-btn"]').click();
+    await page.waitForSelector('[data-testid="qr-invite-modal"]', { timeout: 4000 });
+    await page.getByRole('button', { name: 'Close QR' }).click();
+    await page.waitForSelector('[data-testid="qr-invite-modal"]', { state: 'detached', timeout: 3000 });
+
+    // Simulate a first-time guest opening the shared /room/:code link directly (clears saved name/profile temporarily)
+    const savedHostAuth = await page.evaluate(() => ({
+      name: localStorage.getItem('matrix_player_name'),
+      avatar: localStorage.getItem('matrix_player_avatar'),
+      profile: localStorage.getItem('matrixgames_player_profile_v1'),
+    }));
+    const guestPage = await context.newPage();
+    await guestPage.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await guestPage.evaluate(() => {
+      localStorage.removeItem('matrix_player_name');
+      localStorage.removeItem('matrixgames_player_profile_v1');
+      localStorage.removeItem('matrixgames_active_room_v1');
+    });
+    await guestPage.goto(`${BASE_URL}/room/${friendsCode}`, { waitUntil: 'networkidle' });
+    await guestPage.waitForSelector('[data-testid="room-inline-join"]', { timeout: 5000 });
+    await guestPage.fill('#inline-join-name', 'നിഖിൽ');
+    await guestPage.locator('[data-testid="inline-join-submit"]').click();
+    await guestPage.waitForSelector('[data-testid="room-inline-join"]', { state: 'detached', timeout: 5000 });
+    await guestPage.waitForSelector('text=✅ Ready', { timeout: 4000 });
+    const guestRoom = await readCurrentRoomState(guestPage);
+    assert.ok(
+      Object.values(guestRoom?.players || {}).some((p) => p.name === 'നിഖിൽ' && p.connected),
+      'Expected direct /room/:code guest join to create a real ready player slot'
+    );
+    await guestPage.close();
+
+    // Restore host profile & leave lobby cleanly back to Home
+    await page.evaluate((auth) => {
+      if (auth.name) localStorage.setItem('matrix_player_name', auth.name);
+      if (auth.avatar) localStorage.setItem('matrix_player_avatar', auth.avatar);
+      if (auth.profile) localStorage.setItem('matrixgames_player_profile_v1', auth.profile);
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith('matrixgames_room_')) localStorage.removeItem(k);
+      }
+      localStorage.removeItem('matrixgames_active_room_v1');
+    }, savedHostAuth);
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-game-id]');
 
     const homeOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth

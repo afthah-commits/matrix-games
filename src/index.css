@@ -18,6 +18,11 @@
     --desk-wood: #C89B6E;
   }
 
+  html,
+  body {
+    overscroll-behavior-x: none;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
     background-color: var(--paper-bg);

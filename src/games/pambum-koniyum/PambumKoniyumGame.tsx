@@ -8,6 +8,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   createInitialPambumState,
@@ -36,6 +37,7 @@ const SNAKE_COLORS = [
 export function PambumKoniyumGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as PambumGameState | null | undefined;
   const boardTiles = useMemo(() => getBoardGridTiles(), []);
@@ -87,8 +89,8 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
       if (jump && !cancelled) {
         await new Promise((r) => setTimeout(r, 120));
         if (cancelled) return;
-        if (jump.kind === 'ladder') sound.playCatchSuccess();
-        else sound.playCatchMiss();
+        if (jump.kind === 'ladder') sound.playLadderClimb();
+        else sound.playSnakeBite();
         setAnimPositions((prev) => ({ ...prev, ...targetPositions, [rollerId]: jump.to }));
         await new Promise((r) => setTimeout(r, 260));
       }
@@ -108,7 +110,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
   // Win celebration
   useEffect(() => {
     if (phase === 'podium') {
-      sound.playFanfare();
+      sound.playVictoryChenda();
       confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 } });
     }
   }, [phase, sound]);
@@ -254,10 +256,25 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
           </div>
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-3.5 w-3.5" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="board-theme-btn"
+            data-board-theme={themeId}
+            onClick={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 text-xs font-bold text-[#1E2433]"
+            title="Change board theme"
+          >
+            🎨 <span className="hidden sm:inline">{theme.labelMl}</span>
+          </button>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-3.5 w-3.5" />
+            {room.code}
+          </span>
+        </div>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[1.55fr_0.95fr]">
@@ -296,23 +313,39 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
           </div>
 
           {/* 10x10 Zig-Zag Board + SVG Ladders & Snakes */}
-          <div className="relative mx-auto aspect-square w-full max-w-[368px] overflow-hidden rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] shadow-[0_6px_0_#1E2433] sm:max-w-[440px]">
+          <div
+            data-board-theme={themeId}
+            className={`relative mx-auto aspect-square w-full max-w-[368px] overflow-hidden rounded-2xl border-2 ${theme.boardBorder} ${theme.boardBg} shadow-[0_6px_0_#1E2433] sm:max-w-[440px]`}
+          >
             <div className="grid h-full w-full grid-cols-10 grid-rows-10">
               {boardTiles.map((tile) => {
                 const isLadderStart = Boolean(LADDERS[tile]);
                 const isSnakeHead = Boolean(SNAKES[tile]);
+                const isEvenTile = (Math.floor((tile - 1) / 10) + ((tile - 1) % 10)) % 2 === 0;
                 const bgClass =
                   tile === 100
-                    ? 'bg-[#FDE68A]'
+                    ? 'bg-[#FDE68A]/90'
                     : tile === 1
-                      ? 'bg-[#DCFCE7]'
+                      ? 'bg-[#DCFCE7]/90'
                       : isLadderStart
-                        ? 'bg-[#E8F5E9]'
+                        ? themeId === 'neon'
+                          ? 'bg-emerald-950/90'
+                          : 'bg-[#E8F5E9]'
                         : isSnakeHead
-                          ? 'bg-[#FEE2E2]'
-                          : (Math.floor((tile - 1) / 10) + ((tile - 1) % 10)) % 2 === 0
-                            ? 'bg-[#FFFDF8]'
-                            : 'bg-[#F5EEDC]';
+                          ? themeId === 'neon'
+                            ? 'bg-rose-950/90'
+                            : 'bg-[#FEE2E2]'
+                          : themeId === 'leaf'
+                            ? isEvenTile
+                              ? 'bg-[#FFFDF8]'
+                              : 'bg-[#ECFDF5]'
+                            : themeId === 'wood'
+                              ? isEvenTile
+                                ? 'bg-[#FEF3C7]'
+                                : 'bg-[#F5E1B8]'
+                              : isEvenTile
+                                ? 'bg-[#0F172A]'
+                                : 'bg-[#1E293B]';
 
                 return (
                   <div
@@ -325,10 +358,16 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
                         tile === 100
                           ? 'text-[#9B6B0D]'
                           : isSnakeHead
-                            ? 'text-[#B91C1C]'
+                            ? themeId === 'neon'
+                              ? 'text-rose-300'
+                              : 'text-[#B91C1C]'
                             : isLadderStart
-                              ? 'text-[#15803D]'
-                              : 'text-[#1E2433]/55'
+                              ? themeId === 'neon'
+                                ? 'text-emerald-300'
+                                : 'text-[#15803D]'
+                              : themeId === 'neon'
+                                ? 'text-cyan-200/75'
+                                : 'text-[#1E2433]/65'
                       }`}
                     >
                       {tile === 100 ? '🏆' : tile}

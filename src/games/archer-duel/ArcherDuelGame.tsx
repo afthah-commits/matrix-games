@@ -553,6 +553,7 @@ export function ArcherDuelGame(_props: GameComponentProps) {
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
+              style={{ touchAction: 'none', userSelect: 'none', overscrollBehaviorX: 'none' }}
               className="aspect-[640/340] w-full max-w-[640px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-crosshair"
             />
 
@@ -625,10 +626,11 @@ export function ArcherDuelGame(_props: GameComponentProps) {
                   )}
                   <button
                     type="button"
+                    data-testid="instant-rematch-btn"
                     onClick={() => void handleNextMatch(false)}
                     className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-extrabold text-white shadow"
                   >
-                    <RotateCcw className="h-4 w-4" /> Rematch
+                    <RotateCcw className="h-4 w-4" /> വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"

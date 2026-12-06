@@ -37,7 +37,7 @@ export function ReactionBar() {
     if (fresh.length > 0) {
       fresh.forEach((r) => seenIdsRef.current.add(r.id));
       setFloating((prev) => [...prev.slice(-4), ...fresh]);
-      sound.playReaction();
+      sound.playReactionPop();
       if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate(30);
@@ -56,7 +56,7 @@ export function ReactionBar() {
   }, [room?.reactions, settings.vibrationEnabled, sound]);
 
   const handleReact = (label: string, emoji: string) => {
-    sound.playPop();
+    sound.playReactionPop();
     if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(30);
