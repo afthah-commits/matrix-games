@@ -7,7 +7,7 @@ import type {
 } from './types';
 
 export const ROUND_PICK_MS = 8000;
-export const ROUND_REVEAL_MS = 3200;
+export const ROUND_REVEAL_MS = 3500;
 export const ALL_SIGNS: RpsSign[] = ['rock', 'paper', 'scissors'];
 
 export function randomRpsSign(): RpsSign {

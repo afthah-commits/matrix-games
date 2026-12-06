@@ -106,9 +106,9 @@ export function HomePage() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-3 px-2.5 py-3 sm:space-y-4 sm:px-6 sm:py-5">
+    <main className="mx-auto max-w-7xl space-y-2 px-2 py-2 sm:space-y-4 sm:px-6 sm:py-5">
       {/* Compact Search + Quick Join Bar */}
-      <section className="flex flex-col gap-2 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3">
+      <section className="flex flex-col gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E2433]/45" />
           <input

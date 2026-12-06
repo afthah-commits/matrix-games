@@ -17,7 +17,11 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1E2433]/10 bg-[#FAF7F0]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
+      <div
+        className={`mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 ${
+          isInRoomRoute ? 'py-1.5 sm:py-2.5' : 'py-2.5 sm:py-3'
+        }`}
+      >
         <div className="flex items-center gap-2.5 sm:gap-3">
           {isInRoomRoute ? (
             <Link

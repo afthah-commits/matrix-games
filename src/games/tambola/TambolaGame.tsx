@@ -5,7 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { getBotRoutineDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -87,7 +87,7 @@ export function TambolaGame(_props: GameComponentProps) {
   // Auto-call timer for host in auto4s mode
   useEffect(() => {
     if (!isHost || phase !== 'playing' || pace !== 'auto4s') return;
-    const delay = calledCount === 0 ? getBotThinkDelayMs(0) : 4000;
+    const delay = calledCount === 0 ? getBotRoutineDelayMs(0) : 4000;
     const timer = window.setTimeout(() => {
       void callNextBall();
     }, delay);
@@ -154,7 +154,7 @@ export function TambolaGame(_props: GameComponentProps) {
           gameState: gs,
         };
       });
-    }, getBotThinkDelayMs(0));
+    }, getBotRoutineDelayMs(0));
 
     return () => window.clearTimeout(timer);
   }, [isHost, phase, currentNum, botPlayers, mutateRoomState, syncScoresToRoom]);

@@ -19,10 +19,21 @@ export function SecretChitCard({ chit }: SecretChitCardProps) {
 
   const roleAccent =
     chit.kind === 'police'
-      ? 'border-[#1D4E89] bg-[#E7F0FA]'
+      ? 'border-[#1D4E89] bg-[#E7F0FA] shadow-[0_0_20px_rgba(29,78,137,0.28)]'
       : chit.kind === 'thief'
-        ? 'border-[#D95D39] bg-[#FCECE7]'
+        ? 'border-[#D95D39] bg-[#FCECE7] shadow-[0_0_20px_rgba(217,93,57,0.22)]'
         : 'border-[#E5A93B] bg-[#FDF5E2]';
+
+  const rolePromptMl =
+    chit.kind === 'police'
+      ? '👮 നിങ്ങൾ പോലീസാണ്! കള്ളനെ കണ്ടുപിടിക്കുക'
+      : chit.kind === 'thief'
+        ? '🥷 നിങ്ങൾ കള്ളനാണ്! പോലീസ് പിടിക്കാതെ നോക്കുക'
+        : chit.roleId === 'rajavu' || chit.label === 'Rajavu'
+          ? '👑 നിങ്ങൾ രാജാവാണ്! (+1000)'
+          : chit.roleId === 'manthri' || chit.label === 'Manthri'
+            ? '🛡️ നിങ്ങൾ മന്ത്രിയാണ്! (+800)'
+            : `${chit.emoji} നിങ്ങൾ ${chit.label} ആണ്! (+${chit.points})`;
 
   return (
     <div className="perspective-1000 mx-auto w-full max-w-sm">
@@ -53,21 +64,21 @@ export function SecretChitCard({ chit }: SecretChitCardProps) {
       <motion.div
         animate={{ rotateX: hidden ? 180 : 0 }}
         transition={{ type: 'spring', stiffness: 220, damping: 20 }}
-        className="preserve-3d relative h-48 w-full cursor-pointer"
+        className="preserve-3d relative h-36 w-full cursor-pointer sm:h-44"
         onClick={toggleHide}
       >
         {/* Front (Unfolded Secret Role) */}
         <div
-          className={`backface-hidden paper-chit absolute inset-0 flex flex-col items-center justify-center rounded-3xl border-2 p-5 text-center ${roleAccent}`}
+          className={`backface-hidden paper-chit absolute inset-0 flex flex-col items-center justify-center rounded-3xl border-2 p-4 text-center ${roleAccent}`}
         >
-          <span className="text-4xl">{chit.emoji}</span>
-          <h4 className="font-display mt-2 text-2xl font-bold text-[#1E2433]">
-            {chit.label}
+          <span className="text-3xl sm:text-4xl">{chit.emoji}</span>
+          <h4 className="font-display mt-1.5 text-base font-bold text-[#1E2433] sm:text-lg">
+            {rolePromptMl}
           </h4>
-          <p className="font-ml text-sm font-bold text-[#1E2433]/70">
-            {chit.malayalamLabel}
+          <p className="text-[11px] font-bold text-[#1E2433]/65">
+            {chit.label} &bull; {chit.malayalamLabel}
           </p>
-          <span className="mt-2 rounded-full border border-[#1E2433]/15 bg-white/85 px-3 py-0.5 font-hand text-lg font-bold text-[#2E6F40]">
+          <span className="mt-1.5 rounded-full border border-[#1E2433]/15 bg-white/85 px-3 py-0.5 font-hand text-base font-bold text-[#2E6F40]">
             {chit.kind === 'thief'
               ? 'Act innocent! Don’t get caught!'
               : `${chit.points} Points`}

@@ -393,9 +393,9 @@ class SyncEngine {
     if (db) {
       let resultRoom: RoomState<TGame> | null = null;
       await runTransaction(ref(db, `rooms/${code}`), (current) => {
-        if (!current) return current;
+        if (!current) return undefined;
         const next = mutator(current as RoomState<TGame>);
-        if (!next) return current;
+        if (!next) return undefined;
         next.updatedAt = Date.now();
         resultRoom = next;
         return next;

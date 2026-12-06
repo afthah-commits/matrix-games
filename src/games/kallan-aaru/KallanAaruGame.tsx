@@ -15,7 +15,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { getBotRoutineDelayMs, getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -300,7 +300,7 @@ export function KallanAaruGame(_props: GameComponentProps) {
         const botIdx = gameState.turnOrder.indexOf(pendingBot);
         const t = setTimeout(
           () => handleMarkReady(pendingBot),
-          getBotThinkDelayMs(Math.max(0, botIdx))
+          getBotRoutineDelayMs(Math.max(0, botIdx))
         );
         return () => clearTimeout(t);
       }

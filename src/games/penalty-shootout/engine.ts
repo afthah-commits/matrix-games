@@ -15,7 +15,7 @@ export const ZONE_LABELS: Record<GoalZone, string> = {
   5: 'Bottom Right',
 };
 
-export const REVEAL_MS = 2400;
+export const REVEAL_MS = 3500;
 
 export function createInitialPenaltyState(
   players: Player[],

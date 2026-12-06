@@ -21,26 +21,23 @@ export function ChitTossBoard({
   const claimedCount = chits.filter((c) => Boolean(c.claimedBy)).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="font-hand text-xl font-bold text-[#D95D39]">
-            Chit Edutho?
-          </span>
-          <h3 className="font-display text-xl font-bold text-[#1E2433] sm:text-2xl">
+          <h3 className="font-display text-base font-bold text-[#1E2433] sm:text-xl">
             {myClaimedChit
-              ? 'Chit Claimed! Waiting for the rest...'
-              : 'Tap a Folded Chit on the Desk!'}
+              ? 'ചീട്ട് എടുത്തു! മറ്റുള്ളവർക്കായി കാത്തിരിക്കുന്നു...'
+              : 'ഒരു ചീട്ടിൽ തൊട്ട് എടുക്കുക!'}
           </h3>
         </div>
-        <span className="rounded-full border-2 border-[#1E2433] bg-[#FDF5E2] px-3.5 py-1 font-display text-xs font-bold text-[#1E2433]">
+        <span className="rounded-full border-2 border-[#1E2433] bg-[#FDF5E2] px-3 py-0.5 font-display text-xs font-bold text-[#1E2433]">
           {claimedCount} / {chits.length} Picked
         </span>
       </div>
 
       {/* Virtual Wooden Desk Surface */}
-      <div className="wooden-desk relative overflow-hidden rounded-3xl border-2 border-[#1E2433] p-5 sm:p-8">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+      <div className="wooden-desk relative overflow-hidden rounded-3xl border-2 border-[#1E2433] p-3 sm:p-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
           {chits.map((chit, idx) => {
             const owner = chit.claimedBy ? players[chit.claimedBy] : null;
             const isMine = chit.claimedBy === myPlayerId;
@@ -70,13 +67,13 @@ export function ChitTossBoard({
                 }}
                 whileHover={!disabled ? { scale: 1.06, rotate: 0, y: -4 } : undefined}
                 whileTap={!disabled ? { scale: 0.96 } : undefined}
-                className={`paper-chit paper-chit-crease relative z-10 flex min-h-[118px] flex-col items-center justify-center rounded-2xl p-3 text-center transition select-none ${
+                className={`paper-chit paper-chit-crease relative z-10 flex min-h-[86px] flex-col items-center justify-center rounded-2xl p-2.5 text-center transition select-none sm:min-h-[118px] sm:p-3 ${
                   isMine
                     ? 'border-2 border-[#2E6F40] ring-4 ring-[#2E6F40]/25'
                     : owner
                       ? 'opacity-80'
                       : !myClaimedChit
-                        ? 'cursor-pointer hover:ring-4 hover:ring-[#E5A93B]/45'
+                        ? 'cursor-pointer ring-2 ring-[#E5A93B]/65 hover:ring-4 hover:ring-[#E5A93B]'
                         : 'cursor-default opacity-75'
                 }`}
               >

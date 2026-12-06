@@ -5,7 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { getBotRoutineDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -235,11 +235,11 @@ export function HandCricketGame(_props: GameComponentProps) {
           gameState: nextGs,
         };
       });
-    }, 2200);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [gameState, isHost, mutateRoomState]);
 
-  // Host transitions innings-break -> 2nd innings batting after 2.4s
+  // Host transitions innings-break -> 2nd innings batting after 3.5s
   useEffect(() => {
     if (!isHost || !gameState || gameState.phase !== 'innings-break') return;
     const timer = setTimeout(() => {
@@ -263,7 +263,7 @@ export function HandCricketGame(_props: GameComponentProps) {
           },
         };
       });
-    }, 2400);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [gameState, isHost, mutateRoomState]);
 
@@ -306,7 +306,7 @@ export function HandCricketGame(_props: GameComponentProps) {
     if (gameState.phase === 'toss-call' && room.players[gameState.tossCallerId]?.isBot) {
       const t = setTimeout(() => {
         handleTossCall(Math.random() < 0.5 ? 'odd' : 'even');
-      }, getBotThinkDelayMs(0));
+      }, getBotRoutineDelayMs(0));
       return () => clearTimeout(t);
     }
 
@@ -319,7 +319,7 @@ export function HandCricketGame(_props: GameComponentProps) {
         const botIdx = [p1, p2].indexOf(pendingBot);
         const t = setTimeout(() => {
           handleTossFinger(randomFinger(), pendingBot);
-        }, getBotThinkDelayMs(Math.max(0, botIdx)));
+        }, getBotRoutineDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }
@@ -331,7 +331,7 @@ export function HandCricketGame(_props: GameComponentProps) {
     ) {
       const t = setTimeout(() => {
         handleTossDecision(Math.random() < 0.6 ? 'bat' : 'bowl');
-      }, getBotThinkDelayMs(0));
+      }, getBotRoutineDelayMs(0));
       return () => clearTimeout(t);
     }
 
@@ -343,7 +343,7 @@ export function HandCricketGame(_props: GameComponentProps) {
         const botIdx = [gameState.batterId, gameState.bowlerId].indexOf(pendingBot);
         const t = setTimeout(() => {
           handleBallFinger(randomFinger(), pendingBot);
-        }, getBotThinkDelayMs(Math.max(0, botIdx)));
+        }, getBotRoutineDelayMs(Math.max(0, botIdx)));
         return () => clearTimeout(t);
       }
     }

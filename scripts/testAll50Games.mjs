@@ -58,11 +58,11 @@ async function interactWithActiveGame(page, gameId) {
     const chitBtn = page.locator('[data-chit-index]').first();
     await chitBtn.waitFor({ state: 'visible', timeout: 5000 });
     await chitBtn.click();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(450);
     const body = await page.evaluate(() => document.body.innerText);
     assert.ok(
-      body.includes('Your Chit') || body.includes('Chit Claimed') || body.includes('Reveal'),
-      'Kallanum Policeum chit claim did not register'
+      body.includes('നിങ്ങൾ') || body.includes('Your Chit') || body.includes('Chit Claimed'),
+      'Kallanum Policeum chit claim and role card did not register'
     );
     return;
   }
@@ -246,9 +246,19 @@ async function run() {
         await page.waitForURL(/\/room\/[A-Z0-9]+/, { timeout: 6000 });
         await page.waitForTimeout(250);
 
-        // Verify auto-scroll to top on game launch
+        // Verify auto-scroll to top & live Role/Turn/Action status banner on game launch
         const scrollY = await page.evaluate(() => window.scrollY);
         assert.ok(scrollY <= 10, `Expected page scrolled to top on launch of ${gameId}, got scrollY=${scrollY}`);
+
+        const banner = page.locator('[data-game-status-banner="true"]');
+        await banner.waitFor({ state: 'visible', timeout: 4000 });
+        const bannerText = (await banner.innerText()).trim();
+        assert.ok(bannerText.length > 8, `Empty GameStatusBanner in ${gameId}`);
+
+        const gameOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        );
+        assert.ok(gameOverflow <= 4, `Horizontal overflow in ${gameId}: ${gameOverflow}px`);
 
         // Run real interactive gameplay check
         await interactWithActiveGame(page, gameId);

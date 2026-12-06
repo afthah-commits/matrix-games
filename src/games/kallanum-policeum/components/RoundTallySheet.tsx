@@ -50,12 +50,12 @@ export function RoundTallySheet({
           </div>
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#1E2433]/60">
-              Round {outcome.roundNumber} of {totalRounds} Verdict
+              റൗണ്ട് {outcome.roundNumber}/{totalRounds} ഫലം &bull; Round Verdict
             </span>
-            <h3 className="font-display text-2xl font-bold text-[#1E2433]">
+            <h3 className="font-display text-xl font-bold text-[#1E2433] sm:text-2xl">
               {outcome.headline}
             </h3>
-            <p className="mt-1 text-sm font-medium text-[#1E2433]/80">
+            <p className="mt-1 text-xs font-medium text-[#1E2433]/80 sm:text-sm">
               {outcome.subline}
             </p>
           </div>

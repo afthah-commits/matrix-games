@@ -1,9 +1,10 @@
 import { HelpCircle, LogOut, Settings } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { GameRulesModal } from '../components/hub/GameRulesModal';
 import { JoinCreateModal } from '../components/hub/JoinCreateModal';
 import { GameErrorBoundary } from '../components/room/GameErrorBoundary';
+import { GameStatusBanner } from '../components/room/GameStatusBanner';
 import { RoomLobby } from '../components/room/RoomLobby';
 import { GAMES_REGISTRY, getGameById } from '../config/gamesRegistry';
 import { useRoom } from '../context/RoomContext';
@@ -26,6 +27,8 @@ export function RoomPage() {
   const [roomExists, setRoomExists] = useState(true);
   const [needsProfileModal, setNeedsProfileModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showStartedFlash, setShowStartedFlash] = useState(false);
+  const prevStatusRef = useRef<string | null>(null);
 
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
@@ -41,6 +44,18 @@ export function RoomPage() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [room?.code, room?.status, room?.gameId, gsPhase, gsRound]);
+
+  // Show celebratory 2.5s "Game Started!" banner when room transitions into playing
+  useEffect(() => {
+    const currStatus = room?.status ?? null;
+    if (currStatus === 'playing' && prevStatusRef.current !== 'playing') {
+      setShowStartedFlash(true);
+      const t = setTimeout(() => setShowStartedFlash(false), 2500);
+      prevStatusRef.current = currStatus;
+      return () => clearTimeout(t);
+    }
+    prevStatusRef.current = currStatus;
+  }, [room?.status]);
 
   useEffect(() => {
     let active = true;
@@ -152,53 +167,62 @@ export function RoomPage() {
   const GameComponent = activeGame.component;
 
   return (
-    <main className="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6">
+    <main className="mx-auto max-w-6xl px-2 py-2 sm:px-6 sm:py-4">
       {room.status === 'playing' && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3.5 py-2 shadow-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-lg">{activeGame.icon}</span>
-            <span className="font-display text-sm font-bold text-[#1E2433]">
-              {isMl ? activeGame.malayalamTitle : activeGame.title}
-            </span>
+        <>
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3 py-1.5 shadow-xs">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="text-base">{activeGame.icon}</span>
+              <span className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
+                {isMl ? activeGame.malayalamTitle : activeGame.title}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setShowRulesModal(true);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1D4E89]/30 bg-[#EEF4FB] px-2.5 py-1 text-[11px] font-bold text-[#1D4E89] transition hover:bg-[#dce9f9]"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{ui.howToPlay}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  openSettings();
+                }}
+                aria-label={ui.settings}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-bold text-[#1E2433] transition hover:bg-[#f0e8d8]"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{ui.settings}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  sound.playPop();
+                  await leaveRoom();
+                  navigate('/');
+                }}
+                aria-label={ui.leaveRoom}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] px-2.5 py-1 text-[11px] font-bold text-[#D95D39] transition hover:bg-[#f9ded6]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{ui.leaveRoom}</span>
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop();
-                setShowRulesModal(true);
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#1D4E89]/30 bg-[#EEF4FB] px-3 py-1 text-xs font-bold text-[#1D4E89] transition hover:bg-[#dce9f9]"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              {ui.howToPlay}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop();
-                openSettings();
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3 py-1 text-xs font-bold text-[#1E2433] transition hover:bg-[#f0e8d8]"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{ui.settings}</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                sound.playPop();
-                await leaveRoom();
-                navigate('/');
-              }}
-              aria-label={ui.leaveRoom}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] px-3 py-1 text-xs font-bold text-[#D95D39] transition hover:bg-[#f9ded6]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{ui.leaveRoom}</span>
-            </button>
-          </div>
-        </div>
+
+          <GameStatusBanner
+            room={room}
+            myId={profile.id}
+            showGameStartedFlash={showStartedFlash}
+          />
+        </>
       )}
 
       {room.status === 'playing' && GameComponent ? (

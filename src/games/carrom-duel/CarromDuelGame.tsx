@@ -384,7 +384,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
             })}
           </div>
 
-          <div className="mx-auto w-full max-w-[380px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_8px_0_#1E2433]">
+          <div className="mx-auto w-full max-w-[310px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_6px_0_#1E2433] sm:max-w-[380px]">
             <canvas
               ref={canvasRef}
               onPointerDown={onPointerDown}

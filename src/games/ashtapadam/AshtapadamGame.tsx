@@ -5,7 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { getBotRoutineDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -98,7 +98,7 @@ export function AshtapadamGame(_props: GameComponentProps) {
     if (gameState.phase === 'roll') {
       const t = setTimeout(
         () => handleToss(bot),
-        getBotThinkDelayMs(gameState.currentTurnIndex)
+        getBotRoutineDelayMs(gameState.currentTurnIndex)
       );
       return () => clearTimeout(t);
     }
@@ -107,7 +107,7 @@ export function AshtapadamGame(_props: GameComponentProps) {
       const t = setTimeout(() => {
         const tid = pickAshtapadamBotToken(gameState, bot.id);
         if (tid !== null) handleMove(tid, bot);
-      }, getBotThinkDelayMs(gameState.currentTurnIndex));
+      }, getBotRoutineDelayMs(gameState.currentTurnIndex));
       return () => clearTimeout(t);
     }
   }, [gameState, handleMove, handleToss, isHost, room]);
