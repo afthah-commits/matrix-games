@@ -84,7 +84,7 @@ class SyncEngine {
           players: {
             bot_sim_appu: {
               id: 'bot_sim_appu',
-              name: 'Appu',
+              name: 'ബാവ',
               avatar: 'chaya',
               isHost: true,
               isBot: true,
@@ -95,7 +95,7 @@ class SyncEngine {
             },
             bot_sim_meera: {
               id: 'bot_sim_meera',
-              name: 'Meera',
+              name: 'പാത്തു',
               avatar: 'crown',
               isHost: false,
               isBot: true,
@@ -106,7 +106,7 @@ class SyncEngine {
             },
             bot_sim_unni: {
               id: 'bot_sim_unni',
-              name: 'Unni',
+              name: 'മൊയ്തീൻ',
               avatar: 'coconut',
               isHost: false,
               isBot: true,
@@ -143,7 +143,7 @@ class SyncEngine {
           players: {
             bot_sim_sura: {
               id: 'bot_sim_sura',
-              name: 'Sura',
+              name: 'ഹംസ',
               avatar: 'detective',
               isHost: true,
               isBot: true,
@@ -154,7 +154,7 @@ class SyncEngine {
             },
             bot_sim_ammu: {
               id: 'bot_sim_ammu',
-              name: 'Ammu',
+              name: 'ശാരദ',
               avatar: 'boat',
               isHost: false,
               isBot: true,
@@ -191,7 +191,7 @@ class SyncEngine {
           players: {
             bot_sim_kichu: {
               id: 'bot_sim_kichu',
-              name: 'Kichu',
+              name: 'കുഞ്ഞിരാമൻ',
               avatar: 'pencil',
               isHost: true,
               isBot: true,
@@ -202,7 +202,7 @@ class SyncEngine {
             },
             bot_sim_maya: {
               id: 'bot_sim_maya',
-              name: 'Maya',
+              name: 'സുബൈദ',
               avatar: 'elephant',
               isHost: false,
               isBot: true,
@@ -213,7 +213,7 @@ class SyncEngine {
             },
             bot_sim_balan: {
               id: 'bot_sim_balan',
-              name: 'Balan',
+              name: 'കണാരൻ',
               avatar: 'schoolbag',
               isHost: false,
               isBot: true,
@@ -241,7 +241,7 @@ class SyncEngine {
           players: {
             bot_sim_robo: {
               id: 'bot_sim_robo',
-              name: 'Robo Kuttan',
+              name: 'സുലൈമാൻ',
               avatar: 'chaya',
               isHost: true,
               isBot: true,

@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { createQuickMatchGameState } from '../config/quickMatchRegistry';
 import { syncEngine } from '../services/syncEngine';
-import type { BotDifficulty, DefaultTurnTimerPref } from './SettingsContext';
+import { useSettings, type BotDifficulty, type DefaultTurnTimerPref } from './SettingsContext';
 import type {
   AvatarId,
   ChatMessage,
@@ -21,7 +21,7 @@ import type {
   RoomVisibility,
   SyncBackendMode,
 } from '../types/room';
-import { AVATAR_OPTIONS } from '../utils/avatars';
+import { pickRandomBotCharacters } from '../utils/botNames';
 import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
@@ -42,17 +42,6 @@ function clearSavedRoomSession() {
     // Ignore storage issues
   }
 }
-
-const BOT_POOL: Array<{ name: string; avatar: AvatarId }> = [
-  { name: 'Robo Kuttan', avatar: 'coconut' },
-  { name: 'AI Unni', avatar: 'chaya' },
-  { name: 'Botachu', avatar: 'boat' },
-  { name: 'Matrix AI', avatar: 'crown' },
-  { name: 'Chaya Bot', avatar: 'detective' },
-  { name: 'Chenda AI', avatar: 'pencil' },
-  { name: 'Kallu Bot', avatar: 'elephant' },
-  { name: 'Balan Bot', avatar: 'schoolbag' },
-];
 
 function createUid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -127,6 +116,7 @@ interface RoomContextValue {
 const RoomContext = createContext<RoomContextValue | null>(null);
 
 export function RoomProvider({ children }: { children: ReactNode }) {
+  const { settings } = useSettings();
   const [profile, setProfile] = useState<PlayerProfile>(loadSavedProfile);
   const [activeCode, setActiveCode] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -302,12 +292,12 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       };
 
       const count = Math.max(1, Math.min(MAX_PLAYERS - 1, options.botCount));
-      for (let i = 0; i < count; i += 1) {
-        const candidate = BOT_POOL[i % BOT_POOL.length];
+      const pickedBots = pickRandomBotCharacters(count, [cleanName], settings.language);
+      pickedBots.forEach((candidate, i) => {
         const botId = `bot_${createUid()}`;
         playersMap[botId] = {
           id: botId,
-          name: i >= BOT_POOL.length ? `${candidate.name} ${i + 1}` : candidate.name,
+          name: candidate.name,
           avatar: candidate.avatar,
           isHost: false,
           isBot: true,
@@ -316,7 +306,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
           connected: true,
           joinedAt: now + i + 1,
         };
-      }
+      });
 
       const orderedPlayers = Object.values(playersMap).sort(
         (a, b) => a.joinedAt - b.joinedAt
@@ -358,7 +348,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       setRoom(initialRoom);
       return code;
     },
-    [profile]
+    [profile, settings.language]
   );
 
   const quickMatch1v1 = useCallback(
@@ -625,11 +615,8 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       if (existingList.length >= cap) return null;
 
       const usedNames = new Set(existingList.map((p) => p.name));
-      const candidate =
-        BOT_POOL.find((b) => !usedNames.has(b.name)) ?? {
-          name: `Bot ${existingList.length + 1}`,
-          avatar: AVATAR_OPTIONS[existingList.length % AVATAR_OPTIONS.length].id,
-        };
+      const [candidate] = pickRandomBotCharacters(1, usedNames, settings.language);
+      if (!candidate) return null;
 
       const botId = `bot_${createUid()}`;
       const botPlayer: Player = {
@@ -664,7 +651,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         ].slice(-40),
       };
     });
-  }, [activeCode, profile.id, room]);
+  }, [activeCode, profile.id, room, settings.language]);
 
   const removeDemoBot = useCallback(
     async (botId: string) => {
