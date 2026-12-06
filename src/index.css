@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper-bg: #FAF7F0;
+    --paper-card: #FFFDF8;
+    --banana-green: #2E6F40;
+    --banana-green-light: #E8F3EB;
+    --laterite-orange: #D95D39;
+    --laterite-light: #FCECE7;
+    --ink-blue: #1D4E89;
+    --ink-blue-light: #E7F0FA;
+    --turmeric-gold: #E5A93B;
+    --turmeric-light: #FDF5E2;
+    --graphite: #1E2433;
+    --notebook-line: rgba(29, 78, 137, 0.11);
+    --notebook-margin: rgba(217, 93, 57, 0.25);
+    --desk-wood: #C89B6E;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
+    background-color: var(--paper-bg);
+    color: var(--graphite);
+    overflow-x: hidden;
+  }
+}
+
+/* Typography Utilities */
+.font-display {
+  font-family: 'Fredoka', 'Noto Sans Malayalam', system-ui, sans-serif;
+}
+
+.font-hand {
+  font-family: 'Caveat', cursive;
+}
+
+.font-ml {
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Classic Kerala School Ruled Notebook Background */
+.notebook-paper {
+  background-color: #FAF7F0;
+  background-image:
+    linear-gradient(to right, transparent 47px, var(--notebook-margin) 47px, var(--notebook-margin) 49px, transparent 49px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 31px,
+      var(--notebook-line) 31px,
+      var(--notebook-line) 32px
+    );
+  background-size: 100% 100%, 100% 32px;
+}
+
+/* Subtle Graph/Math Notebook Grid for Cards & Boards */
+.notebook-grid {
+  background-color: #FFFDF8;
+  background-image:
+    linear-gradient(to right, rgba(29, 78, 137, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 78, 137, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Warm School Wooden Desk Surface */
+.wooden-desk {
+  background: linear-gradient(135deg, #D4A373 0%, #BC8A5F 48%, #B07D52 100%);
+  box-shadow:
+    inset 0 2px 12px rgba(255, 255, 255, 0.25),
+    inset 0 -8px 20px rgba(74, 44, 18, 0.28);
+}
+
+/* Folded Paper Chit Shadow & Crease */
+.paper-chit {
+  background: linear-gradient(155deg, #FFFDF7 0%, #F4ECDC 100%);
+  box-shadow:
+    0 4px 10px -2px rgba(30, 36, 51, 0.14),
+    0 1px 3px rgba(30, 36, 51, 0.08),
+    inset 0 0 0 1px rgba(180, 160, 125, 0.35);
+}
+
+.paper-chit-crease {
+  background-image:
+    linear-gradient(to bottom right, transparent 49.5%, rgba(160, 140, 105, 0.22) 50%, transparent 50.5%),
+    linear-gradient(to bottom left, transparent 49.5%, rgba(160, 140, 105, 0.14) 50%, transparent 50.5%);
+}
+
+/* Tactile Pressable Button Shadow */
+.btn-tactile {
+  box-shadow: 0 4px 0 rgba(30, 36, 51, 0.22);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(30, 36, 51, 0.22);
+}
+
+/* Notebook Card Border Shadow */
+.card-notebook {
+  box-shadow:
+    0 6px 0 -2px rgba(30, 36, 51, 0.08),
+    0 12px 24px -8px rgba(30, 36, 51, 0.1);
+}
+
+/* 3D Flip Utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+/* Custom thin scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(30, 36, 51, 0.18);
+  border-radius: 9999px;
+}

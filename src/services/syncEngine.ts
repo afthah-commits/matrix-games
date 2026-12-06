@@ -1,0 +1,489 @@
+import { get, onValue, ref, remove, runTransaction, set } from 'firebase/database';
+import type { PublicRoomSummary, RoomState, SyncBackendMode } from '../types/room';
+import { getFirebaseDatabase, isFirebaseConfigured } from './firebaseConfig';
+
+const ROOM_KEY_PREFIX = 'matrixgames_room_';
+const PUBLIC_INDEX_KEY = 'matrixgames_public_rooms_v1';
+const SIMULATED_SEEDED_KEY = 'matrixgames_sim_seeded_v1';
+const CHANNEL_NAME = 'matrixgames_sync_v1';
+
+type BroadcastPayload =
+  | { type: 'ROOM_UPDATED'; code: string; room: RoomState }
+  | { type: 'PUBLIC_ROOMS_UPDATED'; list: PublicRoomSummary[] };
+
+function toPublicSummary(room: RoomState): PublicRoomSummary | null {
+  const players = Object.values(room.players || {});
+  if (room.visibility !== 'public' || players.length === 0) return null;
+  const host = room.players[room.hostId] ?? players[0];
+
+  return {
+    code: room.code,
+    title: room.roomTitle?.trim() || `${host?.name || 'Friend'}'s Bench`,
+    hostName: host?.name || 'Host',
+    hostAvatar: host?.avatar || 'chaya',
+    gameId: room.gameId,
+    playerCount: players.length,
+    maxPlayers: room.maxPlayers ?? 8,
+    status: room.status,
+    updatedAt: room.updatedAt || Date.now(),
+  };
+}
+
+class SyncEngine {
+  private channel: BroadcastChannel | null = null;
+  private listeners = new Map<string, Set<(room: RoomState | null) => void>>();
+  private publicListeners = new Set<(rooms: PublicRoomSummary[]) => void>();
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      if ('BroadcastChannel' in window) {
+        this.channel = new BroadcastChannel(CHANNEL_NAME);
+        this.channel.onmessage = (event: MessageEvent<BroadcastPayload>) => {
+          if (event.data?.type === 'ROOM_UPDATED') {
+            this.notifyLocalListeners(event.data.code, event.data.room);
+          } else if (event.data?.type === 'PUBLIC_ROOMS_UPDATED') {
+            this.notifyPublicListeners(event.data.list);
+          }
+        };
+      }
+
+      window.addEventListener('storage', (event) => {
+        if (event.key && event.key.startsWith(ROOM_KEY_PREFIX)) {
+          const code = event.key.slice(ROOM_KEY_PREFIX.length);
+          const room = event.newValue ? (JSON.parse(event.newValue) as RoomState) : null;
+          this.notifyLocalListeners(code, room);
+        } else if (event.key === PUBLIC_INDEX_KEY) {
+          this.notifyPublicListeners(this.readLocalPublicIndex());
+        }
+      });
+
+      this.ensureSimulatedPublicRooms();
+    }
+  }
+
+  public getMode(): SyncBackendMode {
+    return isFirebaseConfigured() ? 'firebase' : 'local-broadcast';
+  }
+
+  private ensureSimulatedPublicRooms() {
+    if (isFirebaseConfigured()) return;
+    try {
+      if (localStorage.getItem(SIMULATED_SEEDED_KEY)) return;
+      localStorage.setItem(SIMULATED_SEEDED_KEY, '1');
+
+      const now = Date.now();
+      const simulatedRooms: RoomState[] = [
+        {
+          code: 'KRL24',
+          visibility: 'public',
+          roomTitle: 'Chayakkada Squad ☕',
+          hostId: 'bot_sim_appu',
+          gameId: 'kallanum-policeum',
+          status: 'lobby',
+          players: {
+            bot_sim_appu: {
+              id: 'bot_sim_appu',
+              name: 'Appu',
+              avatar: 'chaya',
+              isHost: true,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 30000,
+            },
+            bot_sim_meera: {
+              id: 'bot_sim_meera',
+              name: 'Meera',
+              avatar: 'crown',
+              isHost: false,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 20000,
+            },
+            bot_sim_unni: {
+              id: 'bot_sim_unni',
+              name: 'Unni',
+              avatar: 'coconut',
+              isHost: false,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 10000,
+            },
+          },
+          kickedIds: [],
+          reactions: [],
+          chat: [
+            {
+              id: 'sim_msg_1',
+              playerId: 'system',
+              playerName: 'Matrix Games',
+              avatar: 'chaya',
+              text: 'Public room open! Join in and take over as Host to toss chits.',
+              createdAt: now - 10000,
+              system: true,
+            },
+          ],
+          gameState: null,
+          createdAt: now - 30000,
+          updatedAt: now - 5000,
+        },
+        {
+          code: 'CHY99',
+          visibility: 'public',
+          roomTitle: 'Last Bench Oru Card! 🃏',
+          hostId: 'bot_sim_sura',
+          gameId: 'oru-card',
+          status: 'lobby',
+          players: {
+            bot_sim_sura: {
+              id: 'bot_sim_sura',
+              name: 'Sura',
+              avatar: 'detective',
+              isHost: true,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 40000,
+            },
+            bot_sim_ammu: {
+              id: 'bot_sim_ammu',
+              name: 'Ammu',
+              avatar: 'boat',
+              isHost: false,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 25000,
+            },
+          },
+          kickedIds: [],
+          reactions: [],
+          chat: [
+            {
+              id: 'sim_msg_2',
+              playerId: 'system',
+              playerName: 'Matrix Games',
+              avatar: 'boat',
+              text: 'Anyone up for a quick Oru Card! clash?',
+              createdAt: now - 25000,
+              system: true,
+            },
+          ],
+          gameState: null,
+          createdAt: now - 40000,
+          updatedAt: now - 12000,
+        },
+        {
+          code: 'TVM45',
+          visibility: 'public',
+          roomTitle: 'Onam Quiz Champions ⚡',
+          hostId: 'bot_sim_kichu',
+          gameId: 'quiz-clash',
+          status: 'lobby',
+          players: {
+            bot_sim_kichu: {
+              id: 'bot_sim_kichu',
+              name: 'Kichu',
+              avatar: 'pencil',
+              isHost: true,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 50000,
+            },
+            bot_sim_maya: {
+              id: 'bot_sim_maya',
+              name: 'Maya',
+              avatar: 'elephant',
+              isHost: false,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 35000,
+            },
+            bot_sim_balan: {
+              id: 'bot_sim_balan',
+              name: 'Balan',
+              avatar: 'schoolbag',
+              isHost: false,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 15000,
+            },
+          },
+          kickedIds: [],
+          reactions: [],
+          chat: [],
+          gameState: null,
+          createdAt: now - 50000,
+          updatedAt: now - 15000,
+        },
+        {
+          code: 'DUEL1',
+          visibility: 'public',
+          roomTitle: '1v1 Carrom Clash 🎯',
+          maxPlayers: 2,
+          hostId: 'bot_sim_robo',
+          gameId: 'carrom-duel',
+          status: 'lobby',
+          players: {
+            bot_sim_robo: {
+              id: 'bot_sim_robo',
+              name: 'Robo Kuttan',
+              avatar: 'chaya',
+              isHost: true,
+              isBot: true,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now - 18000,
+            },
+          },
+          kickedIds: [],
+          reactions: [],
+          chat: [],
+          gameState: null,
+          createdAt: now - 18000,
+          updatedAt: now - 3000,
+        },
+      ];
+
+      const summaries: Record<string, PublicRoomSummary> = {};
+      simulatedRooms.forEach((rm) => {
+        if (!localStorage.getItem(`${ROOM_KEY_PREFIX}${rm.code}`)) {
+          localStorage.setItem(`${ROOM_KEY_PREFIX}${rm.code}`, JSON.stringify(rm));
+        }
+        const sum = toPublicSummary(rm);
+        if (sum) summaries[rm.code] = { ...sum, simulated: true };
+      });
+
+      const existingIdx = this.readLocalPublicIndexMap();
+      localStorage.setItem(
+        PUBLIC_INDEX_KEY,
+        JSON.stringify({ ...summaries, ...existingIdx })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private notifyLocalListeners(code: string, room: RoomState | null) {
+    const subs = this.listeners.get(code);
+    if (!subs) return;
+    subs.forEach((cb) => cb(room));
+  }
+
+  private notifyPublicListeners(list: PublicRoomSummary[]) {
+    this.publicListeners.forEach((cb) => cb(list));
+  }
+
+  private readLocalRoom(code: string): RoomState | null {
+    try {
+      const raw = localStorage.getItem(`${ROOM_KEY_PREFIX}${code}`);
+      return raw ? (JSON.parse(raw) as RoomState) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private readLocalPublicIndexMap(): Record<string, PublicRoomSummary> {
+    try {
+      const raw = localStorage.getItem(PUBLIC_INDEX_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, PublicRoomSummary>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private readLocalPublicIndex(): PublicRoomSummary[] {
+    const map = this.readLocalPublicIndexMap();
+    return Object.values(map).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  private syncLocalPublicEntry(room: RoomState) {
+    const map = this.readLocalPublicIndexMap();
+    const prev = map[room.code];
+    const summary = toPublicSummary(room);
+
+    if (summary) {
+      map[room.code] = {
+        ...summary,
+        simulated: prev?.simulated && Object.values(room.players || {}).every((p) => p.isBot),
+      };
+    } else {
+      delete map[room.code];
+    }
+
+    try {
+      localStorage.setItem(PUBLIC_INDEX_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+
+    const list = Object.values(map).sort((a, b) => b.updatedAt - a.updatedAt);
+    this.channel?.postMessage({
+      type: 'PUBLIC_ROOMS_UPDATED',
+      list,
+    } satisfies BroadcastPayload);
+    this.notifyPublicListeners(list);
+  }
+
+  private async syncFirebasePublicEntry(room: RoomState) {
+    const db = getFirebaseDatabase();
+    if (!db) return;
+    const summary = toPublicSummary(room);
+    const pubRef = ref(db, `publicRooms/${room.code}`);
+    if (summary) {
+      await set(pubRef, summary);
+    } else {
+      await remove(pubRef);
+    }
+  }
+
+  private writeLocalRoom(code: string, room: RoomState) {
+    try {
+      localStorage.setItem(`${ROOM_KEY_PREFIX}${code}`, JSON.stringify(room));
+    } catch {
+      // Ignore quota errors
+    }
+    this.syncLocalPublicEntry(room);
+    this.channel?.postMessage({
+      type: 'ROOM_UPDATED',
+      code,
+      room,
+    } satisfies BroadcastPayload);
+    this.notifyLocalListeners(code, room);
+  }
+
+  public async getRoom(code: string): Promise<RoomState | null> {
+    const db = getFirebaseDatabase();
+    if (db) {
+      const snap = await get(ref(db, `rooms/${code}`));
+      return snap.exists() ? (snap.val() as RoomState) : null;
+    }
+    return this.readLocalRoom(code);
+  }
+
+  public async createRoom(room: RoomState): Promise<void> {
+    const db = getFirebaseDatabase();
+    if (db) {
+      await set(ref(db, `rooms/${room.code}`), room);
+      await this.syncFirebasePublicEntry(room);
+      return;
+    }
+    this.writeLocalRoom(room.code, room);
+  }
+
+  public async mutateRoom<TGame = unknown>(
+    code: string,
+    mutator: (current: RoomState<TGame>) => RoomState<TGame> | null
+  ): Promise<RoomState<TGame> | null> {
+    const db = getFirebaseDatabase();
+    if (db) {
+      let resultRoom: RoomState<TGame> | null = null;
+      await runTransaction(ref(db, `rooms/${code}`), (current) => {
+        if (!current) return current;
+        const next = mutator(current as RoomState<TGame>);
+        if (!next) return current;
+        next.updatedAt = Date.now();
+        resultRoom = next;
+        return next;
+      });
+      if (resultRoom) {
+        await this.syncFirebasePublicEntry(resultRoom);
+      }
+      return resultRoom;
+    }
+
+    const current = this.readLocalRoom(code) as RoomState<TGame> | null;
+    if (!current) return null;
+    const next = mutator(current);
+    if (!next) return current;
+    next.updatedAt = Date.now();
+    this.writeLocalRoom(code, next);
+    return next;
+  }
+
+  public subscribeRoom(
+    code: string,
+    callback: (room: RoomState | null) => void
+  ): () => void {
+    const db = getFirebaseDatabase();
+    if (db) {
+      const roomRef = ref(db, `rooms/${code}`);
+      const unsub = onValue(roomRef, (snap) => {
+        callback(snap.exists() ? (snap.val() as RoomState) : null);
+      });
+      return () => unsub();
+    }
+
+    let setForCode = this.listeners.get(code);
+    if (!setForCode) {
+      setForCode = new Set();
+      this.listeners.set(code, setForCode);
+    }
+    setForCode.add(callback);
+
+    callback(this.readLocalRoom(code));
+
+    return () => {
+      const currentSet = this.listeners.get(code);
+      if (!currentSet) return;
+      currentSet.delete(callback);
+      if (currentSet.size === 0) {
+        this.listeners.delete(code);
+      }
+    };
+  }
+
+  public async listPublicRooms(): Promise<PublicRoomSummary[]> {
+    const db = getFirebaseDatabase();
+    if (db) {
+      const snap = await get(ref(db, 'publicRooms'));
+      if (!snap.exists()) return [];
+      const val = snap.val() as Record<string, PublicRoomSummary>;
+      return Object.values(val).sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    this.ensureSimulatedPublicRooms();
+    return this.readLocalPublicIndex();
+  }
+
+  public subscribePublicRooms(
+    callback: (rooms: PublicRoomSummary[]) => void
+  ): () => void {
+    const db = getFirebaseDatabase();
+    if (db) {
+      const pubRef = ref(db, 'publicRooms');
+      const unsub = onValue(pubRef, (snap) => {
+        if (!snap.exists()) {
+          callback([]);
+          return;
+        }
+        const val = snap.val() as Record<string, PublicRoomSummary>;
+        callback(Object.values(val).sort((a, b) => b.updatedAt - a.updatedAt));
+      });
+      return () => unsub();
+    }
+
+    this.ensureSimulatedPublicRooms();
+    this.publicListeners.add(callback);
+    callback(this.readLocalPublicIndex());
+
+    return () => {
+      this.publicListeners.delete(callback);
+    };
+  }
+}
+
+export const syncEngine = new SyncEngine();

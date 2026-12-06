@@ -1,0 +1,779 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createQuickMatchGameState } from '../config/quickMatchRegistry';
+import { syncEngine } from '../services/syncEngine';
+import type { BotDifficulty, DefaultTurnTimerPref } from './SettingsContext';
+import type {
+  AvatarId,
+  ChatMessage,
+  Player,
+  PlayerProfile,
+  ReactionEvent,
+  RoomState,
+  RoomVisibility,
+  SyncBackendMode,
+} from '../types/room';
+import { AVATAR_OPTIONS } from '../utils/avatars';
+import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
+
+const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
+const MAX_PLAYERS = 8;
+
+const BOT_POOL: Array<{ name: string; avatar: AvatarId }> = [
+  { name: 'Robo Kuttan', avatar: 'coconut' },
+  { name: 'AI Unni', avatar: 'chaya' },
+  { name: 'Botachu', avatar: 'boat' },
+  { name: 'Matrix AI', avatar: 'crown' },
+  { name: 'Chaya Bot', avatar: 'detective' },
+  { name: 'Chenda AI', avatar: 'pencil' },
+  { name: 'Kallu Bot', avatar: 'elephant' },
+  { name: 'Balan Bot', avatar: 'schoolbag' },
+];
+
+function createUid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function loadSavedProfile(): PlayerProfile {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_STORAGE_KEY) || localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PlayerProfile;
+      if (parsed?.id && parsed?.name) return parsed;
+    }
+  } catch {
+    // Ignore storage issues
+  }
+  return {
+    id: createUid(),
+    name: '',
+    avatar: 'chaya',
+  };
+}
+
+interface RoomContextValue {
+  profile: PlayerProfile;
+  updateProfile: (name: string, avatar: AvatarId) => PlayerProfile;
+  room: RoomState | null;
+  playersList: Player[];
+  currentPlayer: Player | null;
+  isHost: boolean;
+  syncMode: SyncBackendMode;
+  error: string | null;
+  clearError: () => void;
+  createRoom: (
+    gameId: string,
+    overrideProfile?: PlayerProfile,
+    visibility?: RoomVisibility,
+    roomTitle?: string,
+    maxPlayers?: number
+  ) => Promise<string>;
+  createAiMatchRoom: (
+    gameId: string,
+    options: {
+      botCount: number;
+      difficulty: BotDifficulty;
+      turnTimer: DefaultTurnTimerPref;
+    },
+    overrideProfile?: PlayerProfile
+  ) => Promise<string>;
+  quickMatch1v1: (
+    gameId: string,
+    overrideProfile?: PlayerProfile
+  ) => Promise<{ code: string; matched: boolean }>;
+  joinRoom: (rawCode: string, overrideProfile?: PlayerProfile) => Promise<boolean>;
+  toggleRoomVisibility: (visibility: RoomVisibility) => Promise<void>;
+  leaveRoom: () => Promise<void>;
+  kickPlayer: (playerId: string) => Promise<void>;
+  changeGame: (gameId: string) => Promise<void>;
+  addDemoBot: () => Promise<void>;
+  removeDemoBot: (botId: string) => Promise<void>;
+  sendReaction: (label: string, emoji: string) => Promise<void>;
+  sendChatMessage: (text: string, asPlayer?: Player) => Promise<void>;
+  setRoomStatus: (status: 'lobby' | 'playing') => Promise<void>;
+  mutateRoomState: <TGame = unknown>(
+    mutator: (current: RoomState<TGame>) => RoomState<TGame> | null
+  ) => Promise<RoomState<TGame> | null>;
+  resetScores: () => Promise<void>;
+}
+
+const RoomContext = createContext<RoomContextValue | null>(null);
+
+export function RoomProvider({ children }: { children: ReactNode }) {
+  const [profile, setProfile] = useState<PlayerProfile>(loadSavedProfile);
+  const [activeCode, setActiveCode] = useState<string | null>(null);
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const syncMode = syncEngine.getMode();
+
+  const updateProfile = useCallback((name: string, avatar: AvatarId): PlayerProfile => {
+    const trimmed = name.trim().slice(0, 18) || 'Guest';
+    const next: PlayerProfile = {
+      id: profile.id || createUid(),
+      name: trimmed,
+      avatar,
+    };
+    setProfile(next);
+    try {
+      // sessionStorage keeps each browser tab unique for easy multi-tab testing!
+      sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ ...next, id: next.id }));
+    } catch {
+      // Ignore storage errors
+    }
+    return next;
+  }, [profile.id]);
+
+  useEffect(() => {
+    if (!activeCode) {
+      return;
+    }
+
+    const unsub = syncEngine.subscribeRoom(activeCode, (nextRoom) => {
+      if (!nextRoom) {
+        setRoom(null);
+        return;
+      }
+      if (nextRoom.kickedIds?.includes(profile.id)) {
+        setError('Host removed you from the room.');
+        setActiveCode(null);
+        setRoom(null);
+        return;
+      }
+      setRoom(nextRoom);
+    });
+
+    return () => unsub();
+  }, [activeCode, profile.id]);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const createRoom = useCallback(
+    async (
+      gameId: string,
+      overrideProfile?: PlayerProfile,
+      visibility: RoomVisibility = 'private',
+      roomTitle?: string,
+      maxPlayers = MAX_PLAYERS
+    ): Promise<string> => {
+      setError(null);
+      const activeProfile = overrideProfile ?? profile;
+      const cleanName = activeProfile.name.trim() || 'Player 1';
+
+      let code = generateRoomCode();
+      for (let i = 0; i < 4; i += 1) {
+        const existing = await syncEngine.getRoom(code);
+        if (!existing) break;
+        code = generateRoomCode();
+      }
+
+      const now = Date.now();
+      const hostPlayer: Player = {
+        id: activeProfile.id,
+        name: cleanName,
+        avatar: activeProfile.avatar,
+        isHost: true,
+        score: 0,
+        roundScores: [],
+        connected: true,
+        joinedAt: now,
+      };
+
+      const initialRoom: RoomState = {
+        code,
+        visibility,
+        roomTitle: roomTitle?.trim() || `${cleanName}'s Bench`,
+        maxPlayers,
+        hostId: activeProfile.id,
+        gameId,
+        status: 'lobby',
+        players: {
+          [activeProfile.id]: hostPlayer,
+        },
+        kickedIds: [],
+        reactions: [],
+        chat: [
+          {
+            id: createUid(),
+            playerId: 'system',
+            playerName: 'Matrix Games',
+            avatar: 'coconut',
+            text: `${cleanName} opened a ${visibility} Matrix Games table! Share code ${code} with friends.`,
+            createdAt: now,
+            system: true,
+          },
+        ],
+        gameState: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await syncEngine.createRoom(initialRoom);
+      setActiveCode(code);
+      setRoom(initialRoom);
+      return code;
+    },
+    [profile]
+  );
+
+  const createAiMatchRoom = useCallback(
+    async (
+      gameId: string,
+      options: {
+        botCount: number;
+        difficulty: BotDifficulty;
+        turnTimer: DefaultTurnTimerPref;
+      },
+      overrideProfile?: PlayerProfile
+    ): Promise<string> => {
+      setError(null);
+      const activeProfile = overrideProfile ?? profile;
+      const cleanName = activeProfile.name.trim() || 'Player 1';
+
+      let code = generateRoomCode();
+      for (let i = 0; i < 4; i += 1) {
+        const existing = await syncEngine.getRoom(code);
+        if (!existing) break;
+        code = generateRoomCode();
+      }
+
+      const now = Date.now();
+      const hostPlayer: Player = {
+        id: activeProfile.id,
+        name: cleanName,
+        avatar: activeProfile.avatar,
+        isHost: true,
+        score: 0,
+        roundScores: [],
+        connected: true,
+        joinedAt: now,
+      };
+
+      const playersMap: Record<string, Player> = {
+        [hostPlayer.id]: hostPlayer,
+      };
+
+      const count = Math.max(1, Math.min(MAX_PLAYERS - 1, options.botCount));
+      for (let i = 0; i < count; i += 1) {
+        const candidate = BOT_POOL[i % BOT_POOL.length];
+        const botId = `bot_${createUid()}`;
+        playersMap[botId] = {
+          id: botId,
+          name: i >= BOT_POOL.length ? `${candidate.name} ${i + 1}` : candidate.name,
+          avatar: candidate.avatar,
+          isHost: false,
+          isBot: true,
+          score: 0,
+          roundScores: [],
+          connected: true,
+          joinedAt: now + i + 1,
+        };
+      }
+
+      const orderedPlayers = Object.values(playersMap).sort(
+        (a, b) => a.joinedAt - b.joinedAt
+      );
+      const gameState = createQuickMatchGameState(gameId, orderedPlayers, {
+        turnTimer: options.turnTimer,
+        difficulty: options.difficulty,
+      });
+
+      const initialRoom: RoomState = {
+        code,
+        visibility: 'private',
+        roomTitle: `${cleanName} vs AI`,
+        maxPlayers: orderedPlayers.length,
+        hostId: activeProfile.id,
+        gameId,
+        status: gameState ? 'playing' : 'lobby',
+        players: playersMap,
+        kickedIds: [],
+        reactions: [],
+        chat: [
+          {
+            id: createUid(),
+            playerId: 'system',
+            playerName: 'Matrix Games',
+            avatar: 'coconut',
+            text: `${cleanName} started a Solo vs AI match (${count} AI Bot${count === 1 ? '' : 's'})!`,
+            createdAt: now,
+            system: true,
+          },
+        ],
+        gameState,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await syncEngine.createRoom(initialRoom);
+      setActiveCode(code);
+      setRoom(initialRoom);
+      return code;
+    },
+    [profile]
+  );
+
+  const quickMatch1v1 = useCallback(
+    async (
+      gameId: string,
+      overrideProfile?: PlayerProfile
+    ): Promise<{ code: string; matched: boolean }> => {
+      setError(null);
+      const activeProfile = overrideProfile ?? profile;
+      const openRooms = await syncEngine.listPublicRooms();
+      const target = openRooms.find(
+        (r) =>
+          r.maxPlayers === 2 &&
+          r.playerCount < 2 &&
+          r.status === 'lobby' &&
+          (gameId === 'any' || r.gameId === gameId)
+      );
+
+      if (target) {
+        await syncEngine.mutateRoom(target.code, (curr) => {
+          const players = { ...(curr.players || {}) };
+          if (Object.keys(players).length >= 2 && !players[activeProfile.id]) {
+            return null;
+          }
+          const cleanName = activeProfile.name.trim() || 'Challenger';
+          const currentHost = players[curr.hostId];
+          const promote = Boolean(currentHost?.isBot);
+          if (promote && currentHost) {
+            players[curr.hostId] = { ...currentHost, isHost: false };
+          }
+          players[activeProfile.id] = {
+            id: activeProfile.id,
+            name: cleanName,
+            avatar: activeProfile.avatar,
+            isHost: promote,
+            score: 0,
+            roundScores: [],
+            connected: true,
+            joinedAt: Date.now(),
+          };
+          return {
+            ...curr,
+            maxPlayers: 2,
+            hostId: promote ? activeProfile.id : curr.hostId,
+            players,
+          };
+        });
+        setActiveCode(target.code);
+        return { code: target.code, matched: true };
+      }
+
+      const fallbackGame = gameId === 'any' ? 'carrom-duel' : gameId;
+      const cleanName = activeProfile.name.trim() || 'Player 1';
+      const code = await createRoom(
+        fallbackGame,
+        activeProfile,
+        'public',
+        `${cleanName} — 1v1 Duel ⚡`,
+        2
+      );
+      return { code, matched: false };
+    },
+    [createRoom, profile]
+  );
+
+  const joinRoom = useCallback(
+    async (rawCode: string, overrideProfile?: PlayerProfile): Promise<boolean> => {
+      setError(null);
+      const code = normalizeRoomCode(rawCode);
+      if (code.length < 4) {
+        setError('Enter a valid 5-character room code (e.g. KRL88).');
+        return false;
+      }
+
+      const existing = await syncEngine.getRoom(code);
+      if (!existing) {
+        setError(`Room "${code}" not found. Double-check the code or create a new room!`);
+        return false;
+      }
+
+      const activeProfile = overrideProfile ?? profile;
+      if (existing.kickedIds?.includes(activeProfile.id)) {
+        setError('You were removed from this room by the host.');
+        return false;
+      }
+
+      const roomCap = existing.maxPlayers ?? MAX_PLAYERS;
+      const playerCount = Object.keys(existing.players || {}).length;
+      const alreadyInRoom = Boolean(existing.players?.[activeProfile.id]);
+      if (!alreadyInRoom && playerCount >= roomCap) {
+        setError(`Room ${code} is full (max ${roomCap} players).`);
+        return false;
+      }
+
+      const cleanName = activeProfile.name.trim() || `Friend ${playerCount + 1}`;
+      const now = Date.now();
+
+      await syncEngine.mutateRoom(code, (curr) => {
+        const currentPlayers = { ...(curr.players || {}) };
+        const prevPlayer = currentPlayers[activeProfile.id];
+        const currentHost = currentPlayers[curr.hostId];
+        const promoteToHost = Boolean(currentHost?.isBot);
+        let nextHostId = curr.hostId;
+
+        if (promoteToHost && currentHost) {
+          currentPlayers[curr.hostId] = { ...currentHost, isHost: false };
+          nextHostId = activeProfile.id;
+        }
+
+        currentPlayers[activeProfile.id] = prevPlayer
+          ? {
+              ...prevPlayer,
+              name: cleanName,
+              avatar: activeProfile.avatar,
+              isHost: nextHostId === activeProfile.id,
+              connected: true,
+            }
+          : {
+              id: activeProfile.id,
+              name: cleanName,
+              avatar: activeProfile.avatar,
+              isHost: nextHostId === activeProfile.id,
+              score: 0,
+              roundScores: [],
+              connected: true,
+              joinedAt: now,
+            };
+
+        const chat = [...(curr.chat || [])];
+        if (!prevPlayer) {
+          chat.push({
+            id: createUid(),
+            playerId: 'system',
+            playerName: 'Matrix Games',
+            avatar: activeProfile.avatar,
+            text: promoteToHost
+              ? `${cleanName} joined and took over as Room Host!`
+              : `${cleanName} joined the table!`,
+            createdAt: now,
+            system: true,
+          });
+        }
+
+        return {
+          ...curr,
+          hostId: nextHostId,
+          players: currentPlayers,
+          chat: chat.slice(-40),
+        };
+      });
+
+      setActiveCode(code);
+      return true;
+    },
+    [profile]
+  );
+
+  const leaveRoom = useCallback(async () => {
+    if (!activeCode) return;
+    const code = activeCode;
+    const myId = profile.id;
+
+    await syncEngine.mutateRoom(code, (curr) => {
+      const nextPlayers = { ...(curr.players || {}) };
+      const leaving = nextPlayers[myId];
+      delete nextPlayers[myId];
+
+      const remaining = Object.values(nextPlayers).sort((a, b) => a.joinedAt - b.joinedAt);
+      let nextHostId = curr.hostId;
+      if (curr.hostId === myId && remaining.length > 0) {
+        const humanCandidate = remaining.find((p) => !p.isBot) ?? remaining[0];
+        nextHostId = humanCandidate.id;
+        nextPlayers[nextHostId] = { ...humanCandidate, isHost: true };
+      }
+
+      const chat = [...(curr.chat || [])];
+      if (leaving) {
+        chat.push({
+          id: createUid(),
+          playerId: 'system',
+          playerName: 'Matrix Games',
+          avatar: leaving.avatar,
+          text: `${leaving.name} left the table.`,
+          createdAt: Date.now(),
+          system: true,
+        });
+      }
+
+      return {
+        ...curr,
+        hostId: nextHostId,
+        players: nextPlayers,
+        chat: chat.slice(-40),
+      };
+    });
+
+    setActiveCode(null);
+    setRoom(null);
+  }, [activeCode, profile.id]);
+
+  const kickPlayer = useCallback(
+    async (playerId: string) => {
+      if (!activeCode || !room || room.hostId !== profile.id || playerId === profile.id) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => {
+        const nextPlayers = { ...(curr.players || {}) };
+        const kicked = nextPlayers[playerId];
+        delete nextPlayers[playerId];
+
+        const kickedIds = kicked?.isBot
+          ? curr.kickedIds || []
+          : Array.from(new Set([...(curr.kickedIds || []), playerId]));
+
+        return {
+          ...curr,
+          players: nextPlayers,
+          kickedIds,
+          chat: [
+            ...(curr.chat || []),
+            {
+              id: createUid(),
+              playerId: 'system',
+              playerName: 'Matrix Games',
+              avatar: 'detective' as AvatarId,
+              text: `${kicked?.name ?? 'Player'} was removed from the room.`,
+              createdAt: Date.now(),
+              system: true,
+            },
+          ].slice(-40),
+        };
+      });
+    },
+    [activeCode, profile.id, room]
+  );
+
+  const changeGame = useCallback(
+    async (gameId: string) => {
+      if (!activeCode || !room || room.hostId !== profile.id) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        gameId,
+        status: 'lobby',
+        gameState: null,
+      }));
+    },
+    [activeCode, profile.id, room]
+  );
+
+  const addDemoBot = useCallback(async () => {
+    if (!activeCode || !room || room.hostId !== profile.id) return;
+    await syncEngine.mutateRoom(activeCode, (curr) => {
+      const existingList = Object.values(curr.players || {});
+      const cap = curr.maxPlayers ?? MAX_PLAYERS;
+      if (existingList.length >= cap) return null;
+
+      const usedNames = new Set(existingList.map((p) => p.name));
+      const candidate =
+        BOT_POOL.find((b) => !usedNames.has(b.name)) ?? {
+          name: `Bot ${existingList.length + 1}`,
+          avatar: AVATAR_OPTIONS[existingList.length % AVATAR_OPTIONS.length].id,
+        };
+
+      const botId = `bot_${createUid()}`;
+      const botPlayer: Player = {
+        id: botId,
+        name: candidate.name,
+        avatar: candidate.avatar,
+        isHost: false,
+        isBot: true,
+        score: 0,
+        roundScores: [],
+        connected: true,
+        joinedAt: Date.now(),
+      };
+
+      return {
+        ...curr,
+        players: {
+          ...curr.players,
+          [botId]: botPlayer,
+        },
+        chat: [
+          ...(curr.chat || []),
+          {
+            id: createUid(),
+            playerId: 'system',
+            playerName: 'Matrix Games',
+            avatar: candidate.avatar,
+            text: `${candidate.name} (Practice Bot) pulled up a chair!`,
+            createdAt: Date.now(),
+            system: true,
+          },
+        ].slice(-40),
+      };
+    });
+  }, [activeCode, profile.id, room]);
+
+  const removeDemoBot = useCallback(
+    async (botId: string) => {
+      if (!activeCode || !room || room.hostId !== profile.id) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => {
+        const nextPlayers = { ...(curr.players || {}) };
+        if (!nextPlayers[botId]?.isBot) return null;
+        delete nextPlayers[botId];
+        return {
+          ...curr,
+          players: nextPlayers,
+        };
+      });
+    },
+    [activeCode, profile.id, room]
+  );
+
+  const sendReaction = useCallback(
+    async (label: string, emoji: string) => {
+      if (!activeCode || !room) return;
+      const sender = room.players?.[profile.id];
+      const reaction: ReactionEvent = {
+        id: createUid(),
+        playerId: profile.id,
+        playerName: sender?.name || profile.name || 'Friend',
+        avatar: sender?.avatar || profile.avatar,
+        label,
+        emoji,
+        createdAt: Date.now(),
+      };
+
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        reactions: [...(curr.reactions || []), reaction].slice(-12),
+      }));
+    },
+    [activeCode, profile.avatar, profile.id, profile.name, room]
+  );
+
+  const sendChatMessage = useCallback(
+    async (text: string, asPlayer?: Player) => {
+      const clean = text.trim().slice(0, 140);
+      if (!clean || !activeCode || !room) return;
+
+      const sender = asPlayer ?? room.players?.[profile.id];
+      const msg: ChatMessage = {
+        id: createUid(),
+        playerId: sender?.id || profile.id,
+        playerName: sender?.name || profile.name || 'Friend',
+        avatar: sender?.avatar || profile.avatar,
+        text: clean,
+        createdAt: Date.now(),
+      };
+
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        chat: [...(curr.chat || []), msg].slice(-40),
+      }));
+    },
+    [activeCode, profile.avatar, profile.id, profile.name, room]
+  );
+
+  const setRoomStatus = useCallback(
+    async (status: 'lobby' | 'playing') => {
+      if (!activeCode) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        status,
+      }));
+    },
+    [activeCode]
+  );
+
+  const toggleRoomVisibility = useCallback(
+    async (visibility: RoomVisibility) => {
+      if (!activeCode || !room || room.hostId !== profile.id) return;
+      await syncEngine.mutateRoom(activeCode, (curr) => ({
+        ...curr,
+        visibility,
+      }));
+    },
+    [activeCode, profile.id, room]
+  );
+
+  const resetScores = useCallback(async () => {
+    if (!activeCode) return;
+    await syncEngine.mutateRoom(activeCode, (curr) => {
+      const nextPlayers: Record<string, Player> = {};
+      Object.entries(curr.players || {}).forEach(([id, p]) => {
+        nextPlayers[id] = {
+          ...p,
+          score: 0,
+          roundScores: [],
+        };
+      });
+      return {
+        ...curr,
+        players: nextPlayers,
+      };
+    });
+  }, [activeCode]);
+
+  const mutateRoomState = useCallback(
+    async <TGame = unknown>(
+      mutator: (current: RoomState<TGame>) => RoomState<TGame> | null
+    ): Promise<RoomState<TGame> | null> => {
+      if (!activeCode) return null;
+      return syncEngine.mutateRoom<TGame>(activeCode, mutator);
+    },
+    [activeCode]
+  );
+
+  const playersList = useMemo(() => {
+    if (!room?.players) return [];
+    return Object.values(room.players).sort((a, b) => a.joinedAt - b.joinedAt);
+  }, [room]);
+
+  const currentPlayer = useMemo(() => {
+    if (!room?.players) return null;
+    return room.players[profile.id] ?? null;
+  }, [profile.id, room]);
+
+  const isHost = Boolean(room && room.hostId === profile.id);
+
+  const value: RoomContextValue = {
+    profile,
+    updateProfile,
+    room,
+    playersList,
+    currentPlayer,
+    isHost,
+    syncMode,
+    error,
+    clearError,
+    createRoom,
+    createAiMatchRoom,
+    quickMatch1v1,
+    joinRoom,
+    toggleRoomVisibility,
+    leaveRoom,
+    kickPlayer,
+    changeGame,
+    addDemoBot,
+    removeDemoBot,
+    sendReaction,
+    sendChatMessage,
+    setRoomStatus,
+    mutateRoomState,
+    resetScores,
+  };
+
+  return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
+}
+
+export function useRoom() {
+  const ctx = useContext(RoomContext);
+  if (!ctx) {
+    throw new Error('useRoom must be used inside RoomProvider');
+  }
+  return ctx;
+}
