@@ -297,42 +297,46 @@ export function RoomPage() {
                 {isMl ? activeGame.malayalamTitle : activeGame.title}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                data-testid="room-rules-btn"
+                aria-label={ui.howToPlay}
                 onClick={() => {
                   sound.playPop();
                   setShowRulesModal(true);
                 }}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1D4E89]/30 bg-[#EEF4FB] px-2.5 py-1 text-[11px] font-bold text-[#1D4E89] transition hover:bg-[#dce9f9]"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1D4E89]/30 bg-[#EEF4FB] px-2 py-1 text-[11px] font-bold text-[#1D4E89] transition hover:bg-[#dce9f9]"
               >
-                <HelpCircle className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{ui.howToPlay}</span>
+                <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{isMl ? 'നിയമം' : 'Rules'}</span>
               </button>
               <button
                 type="button"
+                data-testid="room-settings-btn"
                 onClick={() => {
                   sound.playPop();
                   openSettings();
                 }}
                 aria-label={ui.settings}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-bold text-[#1E2433] transition hover:bg-[#f0e8d8]"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-[11px] font-bold text-[#1E2433] transition hover:bg-[#f0e8d8]"
               >
-                <Settings className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{ui.settings}</span>
+                <Settings className="h-3.5 w-3.5 shrink-0" />
+                <span>{isMl ? 'സെറ്റ്' : 'Set'}</span>
               </button>
               <button
                 type="button"
+                data-testid="room-leave-btn"
                 onClick={async () => {
                   sound.playPop();
                   await leaveRoom();
                   navigate('/');
                 }}
                 aria-label={ui.leaveRoom}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] px-2.5 py-1 text-[11px] font-bold text-[#D95D39] transition hover:bg-[#f9ded6]"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#D95D39]/30 bg-[#FCECE7] px-2 py-1 text-[11px] font-bold text-[#D95D39] transition hover:bg-[#f9ded6]"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{ui.leaveRoom}</span>
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span>{ui.leaveRoom}</span>
               </button>
             </div>
           </div>

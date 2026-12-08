@@ -229,7 +229,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-2.5 px-2.5 py-2 sm:px-4">
+    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full min-w-0 max-w-6xl flex-col gap-2.5 px-2.5 py-2 sm:px-4">
       {/* Compact Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-2 shadow-[0_3px_0_rgba(30,36,51,0.1)]">
         <div className="flex items-center gap-2 min-w-0">
@@ -277,8 +277,8 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-2.5">
+      <div className="grid min-w-0 gap-3 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2.5">
           {/* Compact Player Position Strip */}
           <div
             className="flex gap-1.5 overflow-x-auto pb-0.5"
@@ -568,7 +568,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>
