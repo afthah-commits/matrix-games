@@ -1,6 +1,6 @@
 import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, RotateCcw, Shield, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MessageSquare, RotateCcw, Shield, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -21,6 +21,7 @@ export function VadamvaliGame(_props: GameComponentProps) {
   const [countdownNum, setCountdownNum] = useState(3);
   const [pulsePos, setPulsePos] = useState(50);
   const [pullFeedback, setPullFeedback] = useState<string | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastWinRoundRef = useRef<number>(0);
 
   // Rhythm Pulse oscillating meter (0..100)
@@ -193,6 +194,7 @@ export function VadamvaliGame(_props: GameComponentProps) {
       gameState.settings.mode === 'rhythm' ? (isPower ? 2.2 : 0.7) : 1;
 
     sound.playRopePull(isPower);
+    navigator.vibrate?.(isPower ? [30, 20, 30] : 22);
     if (gameState.settings.mode === 'rhythm') {
       setPullFeedback(isPower ? '🔥 MASS PULL! (2.2x)' : 'Light Pull (0.7x)');
       setTimeout(() => setPullFeedback(null), 500);
@@ -201,40 +203,54 @@ export function VadamvaliGame(_props: GameComponentProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2.5 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Vadamvali (Round {gameState.roundNumber}/{gameState.settings.bestOf})
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              വടംവലി &bull; R{gameState.roundNumber}/{gameState.settings.bestOf}
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              Your Team:{' '}
+            <p className="text-[11px] font-semibold text-[#1E2433]/65">
+              നിങ്ങളുടെ ടീം:{' '}
               <span className={myTeam === 'banana' ? 'text-[#2E6F40]' : 'text-[#D95D39]'}>
-                {myTeam === 'banana' ? '🌿 Banana Leaf' : '🧱 Laterite'}
+                {myTeam === 'banana' ? '🌿 വാഴയില' : '🧱 ചെങ്കല്ല്'}
               </span>
             </p>
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-3.5 w-3.5" />
+            {room.code}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2.5 sm:space-y-4">
           <RopeArena
             ropeOffset={gameState.ropeOffset}
             lastPullTeam={gameState.lastPullTeam}
@@ -243,21 +259,21 @@ export function VadamvaliGame(_props: GameComponentProps) {
           />
 
           {gameState.phase === 'countdown' ? (
-            <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FDF5E2] p-6 text-center shadow-[0_6px_0_#1E2433]">
+            <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FDF5E2] p-4 text-center shadow-[0_5px_0_#1E2433] sm:p-6">
               <p className="text-xs font-bold uppercase tracking-wider text-[#9B6B0D]">
-                Hands on the Coir Rope!
+                കയറിൽ പിടി മുറുക്കൂ! (Hands on Rope!)
               </p>
-              <p className="font-display mt-1 text-4xl font-bold text-[#D95D39]">
-                {countdownNum > 0 ? countdownNum : 'VALIKKOO!'}
+              <p className="font-display mt-1 text-3xl font-bold text-[#D95D39] sm:text-4xl">
+                {countdownNum > 0 ? countdownNum : 'വലിക്കൂ!'}
               </p>
             </div>
           ) : null}
 
           {gameState.phase === 'pulling' ? (
-            <div className="space-y-3">
+            <div className="space-y-2 sm:space-y-3">
               {gameState.settings.mode === 'rhythm' ? (
-                <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-3">
-                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
+                <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-2.5 sm:p-3">
+                  <div className="mb-1 flex items-center justify-between text-xs font-bold">
                     <span className="inline-flex items-center gap-1 text-[#1D4E89]">
                       <Zap className="h-3.5 w-3.5 text-[#E5A93B]" />
                       Rhythm Sweet Spot
@@ -265,10 +281,10 @@ export function VadamvaliGame(_props: GameComponentProps) {
                     {pullFeedback ? (
                       <span className="text-[#D95D39]">{pullFeedback}</span>
                     ) : (
-                      <span className="text-[#2E6F40]">Tap in gold zone!</span>
+                      <span className="text-[#2E6F40]">ഗോൾഡ് സോണിൽ തൊടൂ!</span>
                     )}
                   </div>
-                  <div className="relative h-5 w-full overflow-hidden rounded-full border border-[#1E2433]/20 bg-[#FAF7F0]">
+                  <div className="relative h-4 w-full overflow-hidden rounded-full border border-[#1E2433]/20 bg-[#FAF7F0] sm:h-5">
                     <div className="absolute inset-y-0 left-[36%] right-[36%] bg-[#E5A93B]/65" />
                     <div
                       className="absolute inset-y-0 w-3 -translate-x-1/2 rounded-full bg-[#1E2433]"
@@ -282,17 +298,17 @@ export function VadamvaliGame(_props: GameComponentProps) {
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 onClick={onTapPull}
-                className={`btn-tactile flex min-h-[80px] w-full flex-col items-center justify-center rounded-3xl border-2 border-[#1E2433] py-4 font-display text-white shadow-[0_6px_0_#1E2433] select-none touch-manipulation ${
+                className={`btn-tactile flex min-h-[68px] w-full flex-col items-center justify-center rounded-3xl border-2 border-[#1E2433] py-3 font-display text-white shadow-[0_5px_0_#1E2433] select-none touch-manipulation sm:min-h-[80px] sm:py-4 ${
                   myTeam === 'banana'
                     ? 'bg-[#2E6F40] hover:bg-[#255b34]'
                     : 'bg-[#D95D39] hover:bg-[#c34e2c]'
                 }`}
               >
                 <span className="text-2xl font-bold tracking-wide sm:text-3xl">
-                  PULL! (വലിക്കൂ!)
+                  PULL! (വലിക്കൂ! 💪)
                 </span>
-                <span className="text-xs font-semibold opacity-85">
-                  Tap fast to drag for {myTeam === 'banana' ? 'Team Banana Leaf' : 'Team Laterite'}
+                <span className="text-[11px] font-semibold opacity-90 sm:text-xs">
+                  വേഗത്തിൽ തട്ടൂ — {myTeam === 'banana' ? 'ടീം വാഴയിലയ്ക്കായി!' : 'ടീം ചെങ്കല്ലിനായി!'}
                 </span>
               </motion.button>
             </div>
@@ -355,7 +371,7 @@ export function VadamvaliGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

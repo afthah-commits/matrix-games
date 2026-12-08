@@ -252,11 +252,11 @@ export function finalizeCarromOutcome(
     };
   });
 
-  const [p1, p2] = state.rotationOrder;
+  const [p1, p2] = state.rotationOrder ?? [];
   const myColor = state.currentTurn === 0 ? 'white' : 'black';
   const nextScores = { ...(state.scores || {}) };
-  let nextQueenCand = state.queenOwnerCandidate;
-  let nextQueenCovered = state.queenCoveredBy;
+  let nextQueenCand = state.queenOwnerCandidate ?? null;
+  let nextQueenCovered = state.queenCoveredBy ?? null;
 
   const pocketedRegular = pocketedThisShot.filter((c) => c !== 'queen');
   const pocketedQueen = pocketedThisShot.includes('queen');
@@ -323,12 +323,12 @@ export function finalizeCarromOutcome(
     winnerId = s1 > s2 ? p1 : s2 > s1 ? p2 : 'tie';
   }
 
-  let summary = `${shooterName} shot`;
-  if (strikerFouled) summary = `😅 Foul! ${shooterName} pocketed the striker (-5 pts).`;
+  let summary = `${shooterName} അടിച്ചു`;
+  if (strikerFouled) summary = `😅 ഫൗൾ! ${shooterName} സ്ട്രൈക്കർ പോക്കറ്റിലാക്കി (-5 pts)`;
   else if (pocketedThisShot.length > 0) {
-    summary = `🎯 ${shooterName} pocketed ${pocketedThisShot.join(', ')}!`;
+    summary = `🎯 ${shooterName} ${pocketedThisShot.join(', ')} പോക്കറ്റ് ചെയ്തു!`;
   } else {
-    summary = `${shooterName} missed — turn passes.`;
+    summary = `${shooterName} മിസ്സ് — അടുത്ത ഊഴം`;
   }
 
   return {

@@ -38,7 +38,7 @@ export function GameStatusBanner({
       ) : null}
 
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2 shadow-xs transition-colors ${TONE_CLASSES[info.tone]}`}
+        className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-2.5 py-1.5 shadow-xs transition-colors ${TONE_CLASSES[info.tone]}`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-white/80 text-lg">

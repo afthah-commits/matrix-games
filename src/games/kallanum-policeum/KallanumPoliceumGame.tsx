@@ -5,7 +5,7 @@ import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotRoutineDelayMs, getBotThinkDelayMs } from '../../utils/botPacing';
+import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -38,6 +38,12 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
   const gameState = room?.gameState as KallanGameState | null | undefined;
   const lastPhaseRef = useRef<string | null>(null);
   const lastOutcomeRoundRef = useRef<number>(0);
+  const claimLockRef = useRef<number>(0);
+
+  // Reset anti-double-tap chit claim lock on each new round
+  useEffect(() => {
+    claimLockRef.current = 0;
+  }, [gameState?.roundNumber, gameState?.phase]);
 
   // Play phase-transition sounds and round-win confetti across all clients
   useEffect(() => {
@@ -73,16 +79,20 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
 
   const handleClaimChit = useCallback(
     async (chitIndex: number) => {
+      if (!gameState || gameState.phase !== 'chit-toss') return;
+      if (claimLockRef.current === gameState.roundNumber) return;
+      claimLockRef.current = gameState.roundNumber;
       sound.playChitClaim();
-      await mutateRoomState<KallanGameState>((curr) => {
+      const updated = await mutateRoomState<KallanGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'chit-toss') return null;
 
-        const alreadyClaimed = gs.chits.some((c) => c.claimedBy === profile.id);
-        const target = gs.chits.find((c) => c.chitIndex === chitIndex);
+        const chits = gs.chits ?? [];
+        const alreadyClaimed = chits.some((c) => c.claimedBy === profile.id);
+        const target = chits.find((c) => c.chitIndex === chitIndex);
         if (alreadyClaimed || !target || target.claimedBy) return null;
 
-        const nextChits = gs.chits.map((c) =>
+        const nextChits = chits.map((c) =>
           c.chitIndex === chitIndex ? { ...c, claimedBy: profile.id } : c
         );
 
@@ -103,8 +113,11 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
           },
         };
       });
+      if (!updated) {
+        claimLockRef.current = 0;
+      }
     },
-    [mutateRoomState, profile.id, sound]
+    [gameState, mutateRoomState, profile.id, sound]
   );
 
   const handleRevealPolice = useCallback(async () => {
@@ -126,7 +139,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
   }, [mutateRoomState]);
 
   const requiredThiefCount = gameState
-    ? Math.max(1, gameState.chits.filter((c) => c.kind === 'thief').length)
+    ? Math.max(1, (gameState.chits ?? []).filter((c) => c.kind === 'thief').length)
     : 1;
 
   const handleToggleSuspect = useCallback(
@@ -272,31 +285,37 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
     }));
   }, [mutateRoomState, sound]);
 
-  // Host-driven Practice Bot automation so solo/hybrid testing flows naturally
-  useEffect(() => {
-    if (!isHost || !room || !gameState) return;
+  const chitsClaimedCount = (gameState?.chits ?? []).filter((c) => Boolean(c.claimedBy)).length;
+  const currentPhase = gameState?.phase ?? null;
+  const currentRoundNum = gameState?.roundNumber ?? 0;
+  const currentPoliceId = gameState?.policePlayerId ?? null;
 
-    if (gameState.phase === 'chit-toss') {
+  // Host-driven Practice Bot automation with realistic staggered chit grabs & 1.5s–2.5s Police think delay
+  useEffect(() => {
+    if (!isHost || !room || !currentPhase) return;
+
+    if (currentPhase === 'chit-toss') {
       const claimedIds = new Set(
-        gameState.chits.map((c) => c.claimedBy).filter(Boolean) as string[]
+        (gameState?.chits ?? []).map((c) => c.claimedBy).filter(Boolean) as string[]
       );
       const waitingBots = playersList.filter(
         (p) => p.isBot && !claimedIds.has(p.id)
       );
       if (waitingBots.length === 0) return;
 
-      const botIdx = playersList.findIndex((p) => p.id === waitingBots[0].id);
+      const botDelayMs = 800 + Math.floor(Math.random() * 850); // 0.8s - 1.65s natural stagger
+      const nextBot = waitingBots[0];
       const timer = setTimeout(() => {
-        const nextBot = waitingBots[0];
-        mutateRoomState<KallanGameState>((curr) => {
+        void mutateRoomState<KallanGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'chit-toss') return null;
-          if (gs.chits.some((c) => c.claimedBy === nextBot.id)) return null;
-          const freeChits = gs.chits.filter((c) => !c.claimedBy);
+          const chits = gs.chits ?? [];
+          if (chits.some((c) => c.claimedBy === nextBot.id)) return null;
+          const freeChits = chits.filter((c) => !c.claimedBy);
           if (freeChits.length === 0) return null;
 
           const picked = freeChits[Math.floor(Math.random() * freeChits.length)];
-          const nextChits = gs.chits.map((c) =>
+          const nextChits = chits.map((c) =>
             c.chitIndex === picked.chitIndex ? { ...c, claimedBy: nextBot.id } : c
           );
           const activePlayerIds = Object.keys(curr.players || {});
@@ -316,49 +335,50 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
             },
           };
         });
-      }, getBotRoutineDelayMs(Math.max(0, botIdx)));
+      }, botDelayMs);
 
       return () => clearTimeout(timer);
     }
 
-    if (gameState.phase === 'reveal-wait' && gameState.policePlayerId) {
-      const police = room.players[gameState.policePlayerId];
+    if (currentPhase === 'reveal-wait' && currentPoliceId) {
+      const police = room.players[currentPoliceId];
       if (police?.isBot) {
         const timer = setTimeout(() => {
-          handleRevealPolice();
-        }, getBotThinkDelayMs(0));
+          void handleRevealPolice();
+        }, 1100 + Math.floor(Math.random() * 500));
         return () => clearTimeout(timer);
       }
     }
 
-    if (gameState.phase === 'investigation' && gameState.policePlayerId) {
-      const police = room.players[gameState.policePlayerId];
+    if (currentPhase === 'investigation' && currentPoliceId) {
+      const police = room.players[currentPoliceId];
       if (police?.isBot) {
+        const thinkMs = 1500 + Math.floor(Math.random() * 1000); // 1.5s - 2.5s realistic Police pause
         const timer = setTimeout(() => {
           const candidates = shuffleArray(
-            playersList.filter((p) => p.id !== gameState.policePlayerId)
+            playersList.filter((p) => p.id !== currentPoliceId)
           );
           const picks = candidates
             .slice(0, requiredThiefCount)
             .map((p) => p.id);
-          resolveRound(picks, false);
-        }, getBotThinkDelayMs(0));
+          void resolveRound(picks, false);
+        }, thinkMs);
         return () => clearTimeout(timer);
       }
 
-      // Friendly bot chatter once during investigation
+      // Friendly bot chatter once during investigation (does not reset on suspect taps)
       const bots = playersList.filter(
-        (p) => p.isBot && p.id !== gameState.policePlayerId
+        (p) => p.isBot && p.id !== currentPoliceId
       );
       if (bots.length > 0) {
         const chatTimer = setTimeout(() => {
           const chatterBot = bots[Math.floor(Math.random() * bots.length)];
           const lines = [
-            'Sathyamayi njan alla! 😇',
-            'Look at the person smiling quietly...',
-            'I am just minding my own chaya ☕',
+            'സത്യമായിട്ടും ഞാനല്ല! 😇',
+            'Sathyamayi njan alla! 👀',
+            'ഞാൻ പാവമാട്ടോ, ചായ കുടിക്കുവാരുന്നു ☕',
           ];
-          sendChatMessage(
+          void sendChatMessage(
             lines[Math.floor(Math.random() * lines.length)],
             chatterBot
           );
@@ -367,7 +387,11 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
       }
     }
   }, [
-    gameState,
+    chitsClaimedCount,
+    currentPhase,
+    currentPoliceId,
+    currentRoundNum,
+    gameState?.chits,
     handleRevealPolice,
     isHost,
     mutateRoomState,
@@ -382,10 +406,10 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
     return null;
   }
 
-  const myChit = gameState.chits.find((c) => c.claimedBy === profile.id);
+  const myChit = (gameState.chits ?? []).find((c) => c.claimedBy === profile.id);
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       {/* Top Match Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-4 py-3 shadow-[0_4px_0_rgba(30,36,51,0.1)]">
         <div className="flex items-center gap-3">
@@ -431,8 +455,8 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-5">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-4">
             {gameState.phase === 'chit-toss' ? (
               <ChitTossBoard
                 chits={gameState.chits}
@@ -478,7 +502,7 @@ export function KallanumPoliceumGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className="min-w-0 space-y-4">
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

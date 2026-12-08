@@ -30,17 +30,17 @@ export function NpatReviewSheet({
 
   return (
     <div className="space-y-4">
-      <div className="notebook-paper rounded-3xl border-2 border-[#1E2433] p-4 shadow-[0_6px_0_rgba(30,36,51,0.14)] sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 pl-9 sm:pl-10">
+      <div className="notebook-paper rounded-2xl border-2 border-[#1E2433] p-3 shadow-[0_5px_0_rgba(30,36,51,0.14)] sm:rounded-3xl sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pl-6 sm:mb-4 sm:pl-10">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#1D4E89]">
-              Round {gameState.roundNumber} Sheet &bull; Letter &ldquo;{gameState.currentLetter}&rdquo;
+              റൗണ്ട് {gameState.roundNumber} &bull; അക്ഷരം &ldquo;{gameState.currentLetter}&rdquo;
             </span>
-            <h3 className="font-display text-xl font-bold text-[#1E2433] sm:text-2xl">
-              Notebook Comparison &amp; Peer Review
+            <h3 className="font-display text-lg font-bold text-[#1E2433] sm:text-2xl">
+              നോട്ട്ബുക്ക് പരിശോധന &bull; Notebook Comparison
             </h3>
-            <p className="text-xs text-[#1E2433]/65">
-              Unique = 10 pts &bull; Shared = 5 pts &bull; Tap any word pill to toggle Valid / Challenge!
+            <p className="text-[11px] text-[#1E2433]/65">
+              Unique = 10 &bull; Shared = 5 &bull; വാക്കിൽ തൊട്ട് തിരുത്താം
             </p>
           </div>
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#FDF5E2] font-display text-2xl font-bold text-[#D95D39]">
@@ -48,7 +48,7 @@ export function NpatReviewSheet({
           </span>
         </div>
 
-        <div className="space-y-3 pl-9 sm:pl-10">
+        <div className="space-y-2.5 pl-6 sm:space-y-3 sm:pl-10">
           {playersList.map((player) => {
             const avatar = getAvatarMeta(player.avatar);
             const sub = gameState.submissions?.[player.id]?.answers;
@@ -154,7 +154,7 @@ export function NpatReviewSheet({
             onClick={onConfirmNext}
             className="btn-tactile inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3.5 font-display text-base font-bold text-white hover:bg-[#255b34] sm:w-auto"
           >
-            {isFinalRound ? 'Seal Scores & Open Podium 🏆' : 'Confirm Scores & Next Letter'}
+            {isFinalRound ? 'സ്കോർ സീൽ ചെയ്യാം 🏆 (Open Podium)' : 'അടുത്ത അക്ഷരം → (Confirm & Next)'}
             <ArrowRight className="h-4 w-4" />
           </button>
         ) : (

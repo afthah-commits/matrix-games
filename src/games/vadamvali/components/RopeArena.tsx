@@ -18,22 +18,22 @@ export function RopeArena({
   const flagPercent = 50 + ropeOffset * 0.38;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border-2 border-[#1E2433] bg-gradient-to-b from-[#E7F0FA] via-[#FAF7F0] to-[#E5C9A3] p-4 shadow-[0_8px_0_#1E2433] sm:p-6">
+    <div className="relative overflow-hidden rounded-2xl border-2 border-[#1E2433] bg-gradient-to-b from-[#E7F0FA] via-[#FAF7F0] to-[#E5C9A3] p-3 shadow-[0_6px_0_#1E2433] sm:rounded-3xl sm:p-5">
       {/* Temple-ground / School-yard top scoreboard */}
       <div className="flex items-center justify-between gap-2 text-xs font-bold">
-        <div className="rounded-xl border border-[#2E6F40]/40 bg-[#E8F3EB] px-3 py-1.5 text-[#2E6F40]">
-          🌿 Banana Leaf: <span className="font-display text-base">{bananaScore}</span>
+        <div className="rounded-xl border border-[#2E6F40]/40 bg-[#E8F3EB] px-2.5 py-1 text-[#2E6F40]">
+          🌿 വാഴയില: <span className="font-display text-sm sm:text-base">{bananaScore}</span>
         </div>
-        <span className="font-hand text-base font-bold text-[#1E2433]/75">
-          School Ground Pit
+        <span className="font-hand text-sm font-bold text-[#1E2433]/75 sm:text-base">
+          കളിക്കളം
         </span>
-        <div className="rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-3 py-1.5 text-[#D95D39]">
-          🧱 Laterite: <span className="font-display text-base">{lateriteScore}</span>
+        <div className="rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-2.5 py-1 text-[#D95D39]">
+          🧱 ചെങ്കല്ല്: <span className="font-display text-sm sm:text-base">{lateriteScore}</span>
         </div>
       </div>
 
       {/* Stage Illustration */}
-      <div className="relative my-6 h-36 w-full overflow-hidden rounded-2xl border-2 border-[#1E2433]/15 bg-[#EAD4B2]/75">
+      <div className="relative my-3 h-28 w-full overflow-hidden rounded-2xl border-2 border-[#1E2433]/15 bg-[#EAD4B2]/75 sm:my-5 sm:h-36">
         {/* Mud-pit chalk boundary lines */}
         <div className="absolute inset-y-0 left-[12%] w-1 border-l-4 border-dashed border-[#2E6F40]" />
         <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#1E2433]/25" />
@@ -80,12 +80,12 @@ export function RopeArena({
         </div>
       </div>
 
-      <p className="text-center font-hand text-lg font-bold text-[#1E2433]/80">
+      <p className="text-center font-hand text-base font-bold text-[#1E2433]/80 sm:text-lg">
         {ropeOffset < -15
-          ? '🌿 Team Banana Leaf is dragging them in!'
+          ? '🌿 ടീം വാഴയില കയർ വലിച്ചെടുക്കുന്നു!'
           : ropeOffset > 15
-            ? '🧱 Team Laterite is pulling ahead!'
-            : '⚡ Neck-and-neck tension on the rope!'}
+            ? '🧱 ടീം ചെങ്കല്ല് മുന്നേറുന്നു!'
+            : '⚡ ഒപ്പത്തിനൊപ്പമുള്ള പോരാട്ടം!'}
       </p>
     </div>
   );

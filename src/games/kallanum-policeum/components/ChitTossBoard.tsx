@@ -67,7 +67,7 @@ export function ChitTossBoard({
                 }}
                 whileHover={!disabled ? { scale: 1.06, rotate: 0, y: -4 } : undefined}
                 whileTap={!disabled ? { scale: 0.96 } : undefined}
-                className={`paper-chit paper-chit-crease relative z-10 flex min-h-[86px] flex-col items-center justify-center rounded-2xl p-2.5 text-center transition select-none sm:min-h-[118px] sm:p-3 ${
+                className={`paper-chit paper-chit-crease relative z-10 flex min-h-[96px] touch-manipulation flex-col items-center justify-center rounded-2xl p-2.5 text-center transition select-none sm:min-h-[118px] sm:p-3 ${
                   isMine
                     ? 'border-2 border-[#2E6F40] ring-4 ring-[#2E6F40]/25'
                     : owner

@@ -42,7 +42,7 @@ export function FinalPodium({
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-6 text-center shadow-[0_8px_0_#1E2433] sm:p-8"
+        className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 text-center shadow-[0_8px_0_#1E2433] sm:p-8"
       >
         <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF5E2] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#9B6B0D]">
           <Crown className="h-3.5 w-3.5" />
@@ -56,11 +56,11 @@ export function FinalPodium({
         </p>
 
         {/* Podium Columns */}
-        <div className="mt-8 flex items-end justify-center gap-3 sm:gap-5">
+        <div className="mt-8 flex items-end justify-center gap-2 sm:gap-5">
           {podiumOrder.map((player) => {
             const rank = sorted.findIndex((p) => p.id === player.id) + 1;
             const heightClass =
-              rank === 1 ? 'h-36 bg-[#FDF5E2] border-[#E5A93B]' : rank === 2 ? 'h-28 bg-[#E7F0FA] border-[#1D4E89]' : 'h-24 bg-[#FCECE7] border-[#D95D39]';
+              rank === 1 ? 'h-32 sm:h-36 bg-[#FDF5E2] border-[#E5A93B]' : rank === 2 ? 'h-24 sm:h-28 bg-[#E7F0FA] border-[#1D4E89]' : 'h-20 sm:h-24 bg-[#FCECE7] border-[#D95D39]';
 
             return (
               <motion.div
@@ -68,7 +68,7 @@ export function FinalPodium({
                 initial={{ y: 30, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: rank * 0.12 }}
-                className="flex w-28 flex-col items-center sm:w-36"
+                className="flex min-w-0 flex-1 max-w-[110px] flex-col items-center sm:max-w-[144px]"
               >
                 <div className="relative mb-2">
                   {rank === 1 ? (

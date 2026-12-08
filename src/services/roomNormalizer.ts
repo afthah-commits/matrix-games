@@ -236,6 +236,7 @@ export function normalizeGameState(gameId: string, rawState: unknown): unknown {
       break;
     }
     case 'carrom-duel': {
+      gs.rotationOrder = ensureArray(gs.rotationOrder);
       gs.playerIds = ensureArray(gs.playerIds);
       gs.coins = ensureArray(gs.coins);
       break;

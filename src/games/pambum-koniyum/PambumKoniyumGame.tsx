@@ -1,10 +1,12 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Dices, RotateCcw, Shield } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowLeft, Dices, MessageSquare, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -36,6 +38,7 @@ const SNAKE_COLORS = [
 
 export function PambumKoniyumGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState, resetScores } = useRoom();
+  const { settings } = useSettings();
   const { sound } = useSound();
   const { themeId, theme, cycleTheme } = useBoardTheme();
 
@@ -46,6 +49,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
   const [animPositions, setAnimPositions] = useState<Record<string, number>>({});
   const [isAnimating, setIsAnimating] = useState(false);
   const [diceSpinning, setDiceSpinning] = useState(false);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastSeqRef = useRef<number>(0);
 
   const playerOrder = gameState?.playerOrder ?? [];
@@ -89,8 +93,18 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
       if (jump && !cancelled) {
         await new Promise((r) => setTimeout(r, 120));
         if (cancelled) return;
-        if (jump.kind === 'ladder') sound.playLadderClimb();
-        else sound.playSnakeBite();
+        if (jump.kind === 'ladder') {
+          sound.playLadderClimb();
+        } else {
+          sound.playSnakeBite();
+          if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try {
+              navigator.vibrate([90, 40, 140]);
+            } catch {
+              // Ignore unsupported vibrate
+            }
+          }
+        }
         setAnimPositions((prev) => ({ ...prev, ...targetPositions, [rollerId]: jump.to }));
         await new Promise((r) => setTimeout(r, 260));
       }
@@ -105,7 +119,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
     return () => {
       cancelled = true;
     };
-  }, [gameState, sound]);
+  }, [gameState, settings.vibrationEnabled, sound]);
 
   // Win celebration
   useEffect(() => {
@@ -154,14 +168,14 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
     [isAnimating, mutateRoomState, profile.id, room?.players, sound]
   );
 
-  // Realistic AI bot dice-roll pacing (0.8s - 1.4s)
+  // Realistic AI bot dice-roll pacing (1.0s - 1.8s)
   const rollSeq = gameState?.rollSeq ?? 0;
   useEffect(() => {
     if (!isHost || phase !== 'playing' || isAnimating || !room) return;
     const activeBot = room.players[activePlayerId];
     if (!activeBot?.isBot) return;
 
-    const delay = 800 + Math.floor(Math.random() * 600);
+    const delay = 1000 + Math.floor(Math.random() * 800);
     const timer = setTimeout(() => {
       void handleRoll(activeBot);
     }, delay);
@@ -173,6 +187,8 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
     sound.playPaperRustle();
     await resetScores();
     lastSeqRef.current = 0;
+    setAnimPositions({});
+    setIsAnimating(false);
     await mutateRoomState<PambumGameState>((curr) => {
       const ordered = (Object.values(curr.players || {}) as Player[]).sort(
         (a, b) => a.joinedAt - b.joinedAt
@@ -229,34 +245,29 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full min-w-0 max-w-6xl flex-col gap-2.5 px-2.5 py-2 sm:px-4">
-      {/* Compact Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-2 shadow-[0_3px_0_rgba(30,36,51,0.1)]">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-1.5 px-1.5 py-1 sm:gap-2.5 sm:px-4 sm:py-2">
+      {/* Ultra-Compact Control & Event Bar */}
+      <div className="flex items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_2px_0_rgba(30,36,51,0.1)]">
+        <div className="flex min-w-0 items-center gap-1.5">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 text-[11px] font-bold text-[#1E2433]"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-3 w-3" />
               Lobby
             </button>
           ) : null}
-          <div className="min-w-0">
-            <p className="truncate font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              🐍 Pambum Koniyum (1–100)
-            </p>
-            <p
-              data-testid="pambum-event"
-              className="truncate text-[11px] font-semibold text-[#1E2433]/70"
-            >
-              {gameState.lastEvent}
-            </p>
-          </div>
+          <p
+            data-testid="pambum-event"
+            className="truncate text-[11px] font-bold text-[#1E2433]/85 sm:text-xs"
+          >
+            {gameState.lastEvent}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             data-testid="board-theme-btn"
@@ -265,20 +276,28 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
               sound.playPop();
               cycleTheme();
             }}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 text-xs font-bold text-[#1E2433]"
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 text-[11px] font-bold text-[#1E2433]"
             title="Change board theme"
           >
-            🎨 <span className="hidden sm:inline">{theme.labelMl}</span>
+            🎨 <span className="hidden xs:inline sm:inline">{theme.labelMl}</span>
           </button>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-3.5 w-3.5" />
-            {room.code}
-          </span>
+          <button
+            type="button"
+            data-testid="toggle-chat-drawer"
+            onClick={() => {
+              sound.playPop();
+              setShowDrawer((v) => !v);
+            }}
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#E7F0FA] px-2 text-[11px] font-bold text-[#1D4E89] lg:hidden"
+          >
+            <MessageSquare className="h-3 w-3" />
+            <span>ചാറ്റ്</span>
+          </button>
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-3 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="min-w-0 space-y-2.5">
+      <div className="grid min-w-0 gap-2 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-1.5 sm:space-y-2.5">
           {/* Compact Player Position Strip */}
           <div
             className="flex gap-1.5 overflow-x-auto pb-0.5"
@@ -312,10 +331,11 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
             })}
           </div>
 
-          {/* 10x10 Zig-Zag Board + SVG Ladders & Snakes */}
+          {/* 10x10 Zig-Zag Board + SVG Ladders & Snakes (Single-Screen 100dvh Fit) */}
           <div
+            data-testid="pambum-board"
             data-board-theme={themeId}
-            className={`relative mx-auto aspect-square w-full max-w-[368px] overflow-hidden rounded-2xl border-2 ${theme.boardBorder} ${theme.boardBg} shadow-[0_6px_0_#1E2433] sm:max-w-[440px]`}
+            className={`relative mx-auto aspect-square w-full max-w-[min(340px,45dvh)] overflow-hidden rounded-2xl border-2 ${theme.boardBorder} ${theme.boardBg} shadow-[0_5px_0_#1E2433] sm:max-w-[430px]`}
           >
             <div className="grid h-full w-full grid-cols-10 grid-rows-10">
               {boardTiles.map((tile) => {
@@ -517,24 +537,28 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
             </svg>
           </div>
 
-          {/* Bottom Roll Dice Bar (always reachable in 100dvh mobile viewport!) */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-2.5 shadow-[0_4px_0_#1E2433]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFF4CE] text-3xl leading-none transition-transform ${
-                  diceSpinning ? 'rotate-45 scale-110' : ''
-                }`}
+          {/* Bottom Roll Dice Bar (always visible above fold inside 100dvh!) */}
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-2 shadow-[0_3px_0_#1E2433]">
+            <div className="flex min-w-0 items-center gap-2">
+              <motion.div
+                animate={
+                  diceSpinning
+                    ? { rotate: [0, 140, 290, 360], scale: [1, 1.2, 0.94, 1] }
+                    : { rotate: 0, scale: 1 }
+                }
+                transition={{ duration: 0.34, ease: 'easeOut' }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFF4CE] text-3xl leading-none shadow-[0_2px_0_#1E2433]"
               >
                 {gameState.lastRoll ? DICE_FACES[gameState.lastRoll] : '🎲'}
-              </div>
+              </motion.div>
               <div className="min-w-0">
-                <p className="truncate font-display text-sm font-bold text-[#1E2433]">
+                <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
                   {isMyTurn
-                    ? 'Your Turn! (നിങ്ങളുടെ ഊഴം)'
-                    : `${activePlayer?.name || 'Player'}'s turn...`}
+                    ? 'നിങ്ങളുടെ ഊഴം! കട്ട ഉരുട്ടൂ'
+                    : `${activePlayer?.name || 'Player'} ഉരുട്ടുന്നു...`}
                 </p>
                 <p className="truncate text-[11px] font-semibold text-[#1E2433]/65">
-                  You are on Tile #{positions[profile.id] ?? 1} / 100
+                  ഇപ്പോൾ കള്ളി #{positions[profile.id] ?? 1} / 100
                 </p>
               </div>
             </div>
@@ -543,21 +567,22 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
               <button
                 type="button"
                 data-testid="pambum-roll-btn"
+                aria-label="Roll Dice"
                 onClick={() => void handleRoll()}
-                className="btn-tactile inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-5 font-display text-sm font-bold text-white hover:bg-[#255b34]"
+                className="btn-tactile inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-4 font-display text-sm font-bold text-white hover:bg-[#255b34]"
               >
                 <Dices className="h-4 w-4" />
-                Roll Dice
+                ഉരുട്ടാം 🎲
               </button>
             ) : isHost && activePlayer?.isBot ? (
-              <span className="inline-flex min-h-[48px] shrink-0 items-center rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] px-3.5 text-xs font-bold text-[#1D4E89]">
-                🎲 Rolling...
+              <span className="inline-flex min-h-[44px] shrink-0 items-center rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] px-3 text-xs font-bold text-[#1D4E89]">
+                🎲 ഉരുട്ടുന്നു...
               </span>
             ) : (
               <button
                 type="button"
                 disabled
-                className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-4 text-xs font-bold text-[#1E2433]/50"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 text-xs font-bold text-[#1E2433]/50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Wait
@@ -568,7 +593,7 @@ export function PambumKoniyumGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="min-w-0 space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-3 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

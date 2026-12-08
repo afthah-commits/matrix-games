@@ -63,17 +63,17 @@ export function RoundTallySheet({
       </div>
 
       {/* Ruled Notebook Score Table */}
-      <div className="notebook-paper rounded-3xl border-2 border-[#1E2433] p-5 shadow-[0_6px_0_rgba(30,36,51,0.14)] sm:p-6">
-        <div className="mb-3 flex items-center justify-between pl-10">
-          <h4 className="font-display text-lg font-bold text-[#1E2433]">
-            Round {outcome.roundNumber} Chit Reveal &amp; Tally
+      <div className="notebook-paper rounded-3xl border-2 border-[#1E2433] p-3.5 shadow-[0_6px_0_rgba(30,36,51,0.14)] sm:p-6">
+        <div className="mb-3 flex items-center justify-between pl-6 sm:pl-10">
+          <h4 className="font-display text-base font-bold text-[#1E2433] sm:text-lg">
+            Round {outcome.roundNumber} Chit Reveal
           </h4>
-          <span className="font-hand text-xl font-bold text-[#D95D39]">
+          <span className="font-hand text-lg font-bold text-[#D95D39] sm:text-xl">
             Kanakku Book
           </span>
         </div>
 
-        <div className="space-y-2 pl-10">
+        <div className="space-y-2 pl-6 sm:pl-10">
           {sorted.map((p, idx) => {
             const role = outcome.rolesByPlayer[p.id];
             const earned = outcome.awardedPoints[p.id] ?? 0;
@@ -102,8 +102,8 @@ export function RoundTallySheet({
                       ) : null}
                     </div>
                     {role ? (
-                      <p className="text-xs font-semibold text-[#1E2433]/70">
-                        {role.emoji} {role.label}
+                      <p className="text-xs font-semibold text-[#1E2433]/75">
+                        {role.emoji} {role.malayalamLabel} ({role.label})
                       </p>
                     ) : null}
                   </div>
@@ -132,10 +132,11 @@ export function RoundTallySheet({
         {isHost ? (
           <button
             type="button"
+            data-testid="next-round-btn"
             onClick={onNextRound}
-            className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3.5 font-display text-base font-bold text-white hover:bg-[#255b34] sm:w-auto"
+            className="btn-tactile inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3 font-display text-base font-bold text-white hover:bg-[#255b34] sm:w-auto"
           >
-            {isFinalRound ? 'Show Final Podium 🏆' : 'Next Round (Toss Chits)'}
+            {isFinalRound ? 'Show Final Podium 🏆' : 'അടുത്ത റൗണ്ട് 🎲 (Next Round)'}
             <ArrowRight className="h-4 w-4" />
           </button>
         ) : (

@@ -28,13 +28,13 @@ export function ClashStage({ ball, batterName, bowlerName }: ClashStageProps) {
   const isBoundary = !ball.isOut && (ball.runsScored === 4 || ball.runsScored === 6);
 
   return (
-    <div className="wooden-desk rounded-3xl border-2 border-[#1E2433] p-5 text-center sm:p-7">
+    <div className="wooden-desk rounded-2xl border-2 border-[#1E2433] p-3.5 text-center sm:rounded-3xl sm:p-6">
       {step === 'count' ? (
         <motion.div
           key={countText}
           initial={{ scale: 0.7, opacity: 0.5 }}
           animate={{ scale: 1.15, opacity: 1 }}
-          className="flex min-h-[160px] flex-col items-center justify-center"
+          className="flex min-h-[120px] flex-col items-center justify-center sm:min-h-[160px]"
         >
           <span className="text-4xl">✊ 🆚 ✊</span>
           <p className="font-display mt-3 text-3xl font-bold text-[#FFFDF8] drop-shadow-sm">
@@ -75,21 +75,21 @@ export function ClashStage({ ball, batterName, bowlerName }: ClashStageProps) {
             <motion.div
               initial={{ scale: 1.4, rotate: -6 }}
               animate={{ scale: 1, rotate: -2 }}
-              className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] px-5 py-2 font-display text-xl font-bold text-white shadow-[0_4px_0_#1E2433]"
+              className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] px-5 py-2 font-display text-lg font-bold text-white shadow-[0_4px_0_#1E2433] sm:text-xl"
             >
-              ☝️ OUT! Same Number!
+              ☝️ ഔട്ട്! (OUT! Same Number)
             </motion.div>
           ) : isBoundary ? (
             <motion.div
               initial={{ scale: 0.7 }}
               animate={{ scale: [1.15, 1] }}
-              className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#E5A93B] px-5 py-2 font-display text-xl font-bold text-[#1E2433] shadow-[0_4px_0_#1E2433]"
+              className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#E5A93B] px-5 py-2 font-display text-lg font-bold text-[#1E2433] shadow-[0_4px_0_#1E2433] sm:text-xl"
             >
-              {ball.runsScored === 6 ? '💥 SIXER! +6 RUNS!' : '🔥 FOUR! +4 RUNS!'}
+              {ball.runsScored === 6 ? '💥 സിക്സർ! +6 RUNS!' : '🔥 ഫോർ! +4 RUNS!'}
             </motion.div>
           ) : (
-            <div className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#E8F3EB] px-5 py-2 font-display text-lg font-bold text-[#2E6F40]">
-              +{ball.runsScored} Run{ball.runsScored === 1 ? '' : 's'}!
+            <div className="inline-block rounded-2xl border-2 border-[#1E2433] bg-[#E8F3EB] px-5 py-2 font-display text-base font-bold text-[#2E6F40] sm:text-lg">
+              +{ball.runsScored} റൺ{ball.runsScored === 1 ? '' : 'സ്'}!
             </div>
           )}
         </motion.div>

@@ -12,14 +12,14 @@ const ROLE_BANK = {
     label: 'Rani',
     malayalamLabel: 'റാണി',
     emoji: '👸',
-    points: 800,
+    points: 700,
     kind: 'royal' as const,
   },
   manthri: {
     label: 'Manthri',
     malayalamLabel: 'മന്ത്രി',
     emoji: '📜',
-    points: 600,
+    points: 800,
     kind: 'royal' as const,
   },
   senapathi: {
@@ -83,7 +83,7 @@ export function getPresetRoles(
         makeRole('kallan', '2', '2'),
       ];
     }
-    return [makeRole('rajavu'), makeRole('rani'), makeRole('police'), makeRole('kallan')];
+    return [makeRole('rajavu'), makeRole('manthri'), makeRole('police'), makeRole('kallan')];
   }
 
   if (count === 5) {
@@ -178,8 +178,8 @@ export function buildCustomRoles(
   const royalSlots = count - roles.length;
   const royalPool: RoleDefinition[] = [];
   if (options.includeKing) royalPool.push(makeRole('rajavu'));
-  royalPool.push(makeRole('rani'));
   if (options.includeMinister) royalPool.push(makeRole('manthri'));
+  royalPool.push(makeRole('rani'));
   royalPool.push(makeRole('senapathi'));
 
   // Extra noble/helper slots if 7-8 players with only 1 thief

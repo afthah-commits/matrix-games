@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Crown, Eye, RotateCcw, Shield, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Eye, MessageSquare, RotateCcw, Shield, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { BoardThemeButton } from '../../components/room/BoardThemeButton';
@@ -27,6 +27,8 @@ export function PallankuzhiGame(_props: GameComponentProps) {
 
   const gameState = room?.gameState as PallankuzhiGameState | null | undefined;
   const [animStep, setAnimStep] = useState<SowingStep | null>(null);
+  const [captureBanner, setCaptureBanner] = useState<string | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastMoveAnimatedRef = useRef<number>(0);
   const lastWinMoveRef = useRef<number>(-1);
 
@@ -52,8 +54,11 @@ export function PallankuzhiGame(_props: GameComponentProps) {
       setAnimStep(step);
       if (step.action === 'capture') {
         sound.playSeedCapture();
+        navigator.vibrate?.(35);
+        setCaptureBanner('കവർന്നു! 🎉 (+വിത്തുകൾ)');
       } else {
         sound.playSeedDrop();
+        setCaptureBanner(null);
       }
     }, 150);
 
@@ -184,34 +189,36 @@ export function PallankuzhiGame(_props: GameComponentProps) {
   const displayStores = animStep ? animStep.stores : gameState.stores;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2.5 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Pallankuzhi ({gameState.settings.seedsPerPit} Seeds/Pit)
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              പള്ളാങ്കുഴി ({gameState.settings.seedsPerPit} വിത്തുകൾ)
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              {gameState.phase === 'finished'
-                ? 'Match Complete'
-                : mySide === gameState.currentTurn
-                  ? 'Your Turn — Tap any pit on your side!'
-                  : `${activePlayerName}'s turn to sow`}
+            <p className="truncate text-[11px] font-semibold text-[#2E6F40]">
+              {captureBanner
+                ? captureBanner
+                : gameState.phase === 'finished'
+                  ? 'കളി പൂർത്തിയായി!'
+                  : mySide === gameState.currentTurn
+                    ? 'നിങ്ങളുടെ ഊഴം — ഒരു കുഴി തൊടൂ!'
+                    : `${activePlayerName} കളിക്കുന്നു...`}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <BoardThemeButton
             themeId={themeId}
             theme={theme}
@@ -220,41 +227,58 @@ export function PallankuzhiGame(_props: GameComponentProps) {
               cycleTheme();
             }}
           />
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+          <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+            <Shield className="h-3.5 w-3.5" />
             {room.code}
           </span>
         </div>
       </div>
 
       {spectatorIds.length > 0 ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-4 py-2 text-xs font-semibold text-[#1D4E89]">
-          <Eye className="h-4 w-4 shrink-0" />
-          <span>
-            Spectators ({spectatorIds.length}):{' '}
+        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-3 py-1.5 text-[11px] font-semibold text-[#1D4E89]">
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            കാഴ്ചക്കാർ ({spectatorIds.length}):{' '}
             {spectatorIds.map((id) => room.players[id]?.name).filter(Boolean).join(', ')}
           </span>
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
-          <PallankuzhiBoard
-            pits={displayPits}
-            stores={displayStores}
-            currentTurn={gameState.currentTurn}
-            activePit={animStep?.activePit ?? null}
-            mySide={mySide}
-            p1Name={p1?.name || 'Player 1'}
-            p2Name={p2?.name || 'Player 2'}
-            animating={Boolean(animStep)}
-            themeId={themeId}
-            onPickPit={(idx) => handlePickPit(idx)}
-          />
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2.5 sm:space-y-4">
+          <div data-testid="pallankuzhi-board">
+            <PallankuzhiBoard
+              pits={displayPits}
+              stores={displayStores}
+              currentTurn={gameState.currentTurn}
+              activePit={animStep?.activePit ?? null}
+              mySide={mySide}
+              p1Name={p1?.name || 'Player 1'}
+              p2Name={p2?.name || 'Player 2'}
+              animating={Boolean(animStep)}
+              themeId={themeId}
+              onPickPit={(idx) => {
+                navigator.vibrate?.(18);
+                handlePickPit(idx);
+              }}
+            />
+          </div>
 
           {gameState.phase === 'playing' ? (
-            <div className="rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-4 py-2.5 text-center text-xs font-semibold text-[#1E2433]/75">
-              Drop counter-clockwise &bull; Land on a non-empty pit to chain &bull; Land on an empty pit to capture opposite Manjadi seeds!
+            <div className="rounded-xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3 py-1.5 text-center text-[11px] font-semibold text-[#1E2433]/75">
+              ഇടത്തോട്ട് വിതറൂ &bull; ഒഴിഞ്ഞ കുഴിയിൽ എതിരാളിയുടെ മഞ്ചാടി വിത്തുകൾ കവരാം!
             </div>
           ) : (
             <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-6 text-center shadow-[0_8px_0_#1E2433]">
@@ -311,7 +335,7 @@ export function PallankuzhiGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

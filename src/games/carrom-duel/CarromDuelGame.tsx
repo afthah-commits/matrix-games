@@ -1,14 +1,14 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Crown, Eye, RotateCcw, Shield, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Eye, MessageSquare, RotateCcw, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { BOARD_THEMES, useBoardTheme, type BoardThemeConfig } from '../../utils/boardThemes';
 import { rotateQueueForNextMatch } from '../hand-cricket/engine';
 import {
@@ -129,6 +129,7 @@ function drawCarromBoardFrame(
 
 export function CarromDuelGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
+  const { settings } = useSettings();
   const { sound } = useSound();
   const { themeId, theme, cycleTheme } = useBoardTheme();
 
@@ -136,7 +137,14 @@ export function CarromDuelGame(_props: GameComponentProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strikerX, setStrikerX] = useState(BOARD_SIZE / 2);
   const [dragVec, setDragVec] = useState<{ dx: number; dy: number } | null>(null);
+  const [botAimPreview, setBotAimPreview] = useState<{
+    strikerX: number;
+    dx: number;
+    dy: number;
+    turnKey: string;
+  } | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const dragStartBoardRef = useRef<{ x: number; y: number } | null>(null);
   const dragVecRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -237,6 +245,16 @@ export function CarromDuelGame(_props: GameComponentProps) {
         if (ev.pocketed.length > 0) {
           pocketedAcc.push(...ev.pocketed);
           sound.playCatchSuccess();
+          if (settings.vibrationEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try {
+              navigator.vibrate(40);
+            } catch {
+              // Ignore unsupported vibrate
+            }
+          }
+          if (ev.pocketed.includes('queen')) {
+            confetti({ particleCount: 40, spread: 55, origin: { y: 0.65 } });
+          }
         } else if (ev.hadCollision && steps % 4 === 1) {
           sound.playPop();
         }
@@ -281,7 +299,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
 
       simRafRef.current = window.requestAnimationFrame(runFrame);
     },
-    [commitSimulatedOutcome, gameState, profile.id, room?.players, sound, themeId]
+    [commitSimulatedOutcome, gameState, profile.id, room?.players, settings.vibrationEnabled, sound, themeId]
   );
 
   useEffect(() => {
@@ -291,19 +309,38 @@ export function CarromDuelGame(_props: GameComponentProps) {
     };
   }, []);
 
-  // Practice Bot shot (executed by Host)
+  // Practice Bot visible baseline aiming + shot (1.2s–2.0s realistic pause)
   useEffect(() => {
-    if (!isHost || !room || !gameState || gameState.phase !== 'aim' || isSimulating) return;
+    if (!isHost || !room || !gameState || gameState.phase !== 'aim' || isSimulating) {
+      return;
+    }
     const activeId = (gameState.rotationOrder ?? [])[gameState.currentTurn];
     const bot = room.players[activeId];
     if (!bot?.isBot) return;
 
-    const t = setTimeout(() => {
-      const shot = pickCarromBotShot(gameState);
-      void shootStriker(shot.strikerX, shot.vx, shot.vy, bot);
-    }, getBotThinkDelayMs(gameState.currentTurn));
+    const shot = pickCarromBotShot(gameState);
+    const speed = Math.hypot(shot.vx, shot.vy) || 1;
+    const pullMag = Math.min(48, Math.max(18, speed * 0.065));
+    const turnKey = `${gameState.shotSeq}:${activeId}`;
+    const aimTimer = setTimeout(() => {
+      setBotAimPreview({
+        strikerX: shot.strikerX,
+        dx: (-shot.vx / speed) * pullMag,
+        dy: (-shot.vy / speed) * pullMag,
+        turnKey,
+      });
+    }, 220);
 
-    return () => clearTimeout(t);
+    const thinkMs = 1200 + Math.floor(Math.random() * 800);
+    const shootTimer = setTimeout(() => {
+      setBotAimPreview(null);
+      void shootStriker(shot.strikerX, shot.vx, shot.vy, bot);
+    }, thinkMs);
+
+    return () => {
+      clearTimeout(aimTimer);
+      clearTimeout(shootTimer);
+    };
   }, [gameState, isHost, isSimulating, room, shootStriker]);
 
   // Draw idle Carrom Board onto Canvas when not actively simulating
@@ -323,8 +360,10 @@ export function CarromDuelGame(_props: GameComponentProps) {
 
     const activeId = (gameState.rotationOrder ?? [])[gameState.currentTurn];
     const isMyTurn = gameState.phase === 'aim' && activeId === profile.id;
+    const turnKey = `${gameState.shotSeq}:${activeId}`;
+    const activeBotAim = !isMyTurn && botAimPreview?.turnKey === turnKey ? botAimPreview : null;
     const sy = getBaselineY(gameState.currentTurn);
-    const sx = isMyTurn ? strikerX : BOARD_SIZE / 2;
+    const sx = isMyTurn ? strikerX : activeBotAim ? activeBotAim.strikerX : BOARD_SIZE / 2;
 
     canvas.dataset.strikerX = sx.toFixed(1);
     canvas.dataset.strikerY = sy.toFixed(1);
@@ -333,10 +372,10 @@ export function CarromDuelGame(_props: GameComponentProps) {
       ctx,
       gameState.coins ?? [],
       { x: sx, y: sy, visible: gameState.phase === 'aim' },
-      isMyTurn ? dragVec : null,
+      isMyTurn ? dragVec : activeBotAim ? { dx: activeBotAim.dx, dy: activeBotAim.dy } : null,
       BOARD_THEMES[themeId]
     );
-  }, [dragVec, gameState, isSimulating, profile.id, strikerX, themeId]);
+  }, [botAimPreview, dragVec, gameState, isSimulating, profile.id, strikerX, themeId]);
 
   const handleNextMatch = useCallback(
     async (rotateSpectators: boolean) => {
@@ -482,31 +521,35 @@ export function CarromDuelGame(_props: GameComponentProps) {
     finishDrag();
   };
 
+  const pullPowerPct =
+    dragVec && Math.hypot(dragVec.dx, dragVec.dy) >= 5
+      ? Math.min(100, Math.round((Math.hypot(dragVec.dx, dragVec.dy) / 86) * 100))
+      : 0;
+
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-1.5 px-1.5 py-1 sm:gap-2.5 sm:px-4 sm:py-2">
+      {/* Ultra-Compact Control & Event Bar */}
+      <div className="flex items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_2px_0_rgba(30,36,51,0.1)]">
+        <div className="flex min-w-0 items-center gap-1.5">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 text-[11px] font-bold text-[#1E2433]"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-3 w-3" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Carrom Striker Duel
-            </p>
-            <p data-testid="carrom-summary" className="text-[11px] font-semibold text-[#1E2433]/60">
-              {gameState.lastShotSummary}
-            </p>
-          </div>
+          <p
+            data-testid="carrom-summary"
+            className="truncate text-[11px] font-bold text-[#1E2433]/85 sm:text-xs"
+          >
+            {gameState.lastShotSummary}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             data-testid="board-theme-btn"
@@ -515,48 +558,57 @@ export function CarromDuelGame(_props: GameComponentProps) {
               sound.playPop();
               cycleTheme();
             }}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 text-xs font-bold text-[#1E2433]"
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 text-[11px] font-bold text-[#1E2433]"
             title="Change board theme"
           >
-            🎨 <span className="hidden sm:inline">{theme.labelMl}</span>
+            🎨 <span className="hidden xs:inline sm:inline">{theme.labelMl}</span>
           </button>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
-            {room.code}
-          </span>
+          <button
+            type="button"
+            data-testid="toggle-chat-drawer"
+            onClick={() => {
+              sound.playPop();
+              setShowDrawer((v) => !v);
+            }}
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#E7F0FA] px-2 text-[11px] font-bold text-[#1D4E89] lg:hidden"
+          >
+            <MessageSquare className="h-3 w-3" />
+            <span>ചാറ്റ്</span>
+          </button>
         </div>
       </div>
 
       {spectatorIds.length > 0 ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-4 py-2 text-xs font-semibold text-[#1D4E89]">
+        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-3 py-1.5 text-xs font-semibold text-[#1D4E89]">
           <Eye className="h-4 w-4 shrink-0" />
-          <span>
+          <span className="truncate">
             Spectators ({spectatorIds.length}):{' '}
             {spectatorIds.map((id) => room.players[id]?.name).filter(Boolean).join(', ')}
           </span>
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid min-w-0 gap-2 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-1.5 sm:space-y-2.5">
+          {/* Compact Score Strip */}
+          <div className="grid grid-cols-2 gap-2">
             {[p1, p2].map((player, idx) => {
               if (!player) return null;
               const isTurn = gameState.currentTurn === idx;
               return (
                 <div
                   key={player.id}
-                  className={`flex items-center justify-between rounded-2xl border-2 px-3.5 py-2.5 ${
+                  className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 ${
                     isTurn
-                      ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433]'
+                      ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_2px_0_#1E2433]'
                       : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                   }`}
                 >
-                  <span className="truncate font-display text-sm font-bold text-[#1E2433]">
+                  <span className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
                     {idx === 0 ? '⚪ ' : '⚫ '}
                     {player.name}
                   </span>
-                  <span className="font-hand text-2xl font-bold text-[#2E6F40]">
+                  <span className="font-hand text-xl font-bold leading-none text-[#2E6F40] sm:text-2xl">
                     {gameState.scores[player.id] ?? 0}
                   </span>
                 </div>
@@ -564,9 +616,11 @@ export function CarromDuelGame(_props: GameComponentProps) {
             })}
           </div>
 
+          {/* Single-Screen Square Carrom Board */}
           <div
+            data-testid="carrom-board-box"
             data-board-theme={themeId}
-            className="mx-auto w-full max-w-[310px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_6px_0_#1E2433] sm:max-w-[380px]"
+            className="mx-auto w-full max-w-[min(324px,43dvh)] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_5px_0_#1E2433] sm:max-w-[390px]"
           >
             <canvas
               ref={canvasRef}
@@ -575,7 +629,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
-              style={{ touchAction: 'none', userSelect: 'none', overscrollBehaviorX: 'none' }}
+              style={{ touchAction: 'none', userSelect: 'none', overscrollBehavior: 'none' }}
               className={`aspect-square w-full touch-none select-none ${
                 isMyTurn ? 'cursor-crosshair' : 'cursor-default'
               }`}
@@ -584,27 +638,41 @@ export function CarromDuelGame(_props: GameComponentProps) {
 
           {gameState.phase === 'aim' ? (
             isMyTurn ? (
-              <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-3.5">
-                <div className="mb-1 flex items-center justify-between text-xs font-bold text-[#1E2433]">
-                  <span>Slide Striker Position</span>
-                  <span className="text-[#D95D39]">Pull back on board &amp; release to shoot!</span>
+              <div
+                data-testid="carrom-slider-box"
+                className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-1.5 shadow-[0_2px_0_#1E2433]"
+                style={{ touchAction: 'none', overscrollBehavior: 'none' }}
+              >
+                <div className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-[#1E2433]">
+                  <span>സ്ട്രൈക്കർ നീക്കൂ</span>
+                  <span className={pullPowerPct > 0 ? 'text-[#2E6F40]' : 'text-[#D95D39]'}>
+                    {pullPowerPct > 0
+                      ? `⚡ ശക്തി: ${pullPowerPct}% — വിടൂ!`
+                      : 'ബോർഡിൽ പിന്നോട്ട് വലിച്ചു വിടൂ!'}
+                  </span>
                 </div>
                 <input
                   type="range"
+                  data-testid="carrom-striker-slider"
+                  aria-label="Slide Striker Position"
                   min={68}
                   max={BOARD_SIZE - 68}
                   value={strikerX}
+                  style={{ touchAction: 'none', overscrollBehavior: 'none' }}
                   onChange={(e) => {
                     const nextX = Number(e.target.value);
                     strikerXRef.current = nextX;
                     setStrikerX(nextX);
                   }}
-                  className="h-10 w-full accent-[#D95D39]"
+                  className="h-8 w-full accent-[#D95D39]"
                 />
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#E7F0FA] p-3.5 text-center text-xs font-bold text-[#1D4E89]">
-                ⏳ Waiting for {room.players[activeId]?.name} to take their shot...
+              <div
+                data-testid="carrom-slider-box"
+                className="rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] px-3 py-2.5 text-center text-xs font-bold text-[#1D4E89]"
+              >
+                ⏳ {room.players[activeId]?.name} ലക്ഷ്യം വെക്കുന്നു...
               </div>
             )
           ) : null}
@@ -657,7 +725,7 @@ export function CarromDuelGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-3 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

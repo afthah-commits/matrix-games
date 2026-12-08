@@ -29,11 +29,11 @@ export function SecretChitCard({ chit }: SecretChitCardProps) {
       ? '👮 നിങ്ങൾ പോലീസാണ്! കള്ളനെ കണ്ടുപിടിക്കുക'
       : chit.kind === 'thief'
         ? '🥷 നിങ്ങൾ കള്ളനാണ്! പോലീസ് പിടിക്കാതെ നോക്കുക'
-        : chit.roleId === 'rajavu' || chit.label === 'Rajavu'
-          ? '👑 നിങ്ങൾ രാജാവാണ്! (+1000)'
-          : chit.roleId === 'manthri' || chit.label === 'Manthri'
-            ? '🛡️ നിങ്ങൾ മന്ത്രിയാണ്! (+800)'
-            : `${chit.emoji} നിങ്ങൾ ${chit.label} ആണ്! (+${chit.points})`;
+        : chit.roleId.startsWith('rajavu') || chit.label.startsWith('Rajavu')
+          ? `👑 നിങ്ങൾ രാജാവാണ്! (+${chit.points})`
+          : chit.roleId.startsWith('manthri') || chit.label.startsWith('Manthri')
+            ? `📜 നിങ്ങൾ മന്ത്രിയാണ്! (+${chit.points})`
+            : `${chit.emoji} നിങ്ങൾ ${chit.malayalamLabel} ആണ്! (+${chit.points})`;
 
   return (
     <div className="perspective-1000 mx-auto w-full max-w-sm">

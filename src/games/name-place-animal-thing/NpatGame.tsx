@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Hand, Lock, Shield, Timer } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Hand, Lock, MessageSquare, Shield, Timer } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -25,6 +25,7 @@ export function NpatGame(_props: GameComponentProps) {
   const gameState = room?.gameState as NpatGameState | null | undefined;
   const [draft, setDraft] = useState<NpatAnswers>(EMPTY_ANSWERS);
   const [secondsLeft, setSecondsLeft] = useState<number>(45);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastRoundKeyRef = useRef<string>('');
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -367,53 +368,62 @@ export function NpatGame(_props: GameComponentProps) {
     : null;
 
   return (
-    <div className="space-y-4">
-      {/* Sticky Compact Header for Mobile Keyboard Visibility */}
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2.5 sm:space-y-4">
+      {/* Compact Header for Mobile Zero-Scroll Fit */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Name Place Animal Thing
-            </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              Round {gameState.roundNumber}/{gameState.settings.totalRounds}
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              പേര് സ്ഥലം മൃഗം &bull; R{gameState.roundNumber}/{gameState.settings.totalRounds}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {gameState.phase === 'writing' ? (
             <>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] font-display text-xl font-bold text-[#2E6F40]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FDF5E2] font-display text-base font-bold text-[#2E6F40]">
                 {gameState.currentLetter}
               </span>
               <span
-                className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
+                className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2.5 font-display text-xs font-bold ${
                   secondsLeft <= 10
                     ? 'animate-pulse bg-[#D95D39] text-white'
                     : 'bg-[#E7F0FA] text-[#1D4E89]'
                 }`}
               >
-                <Timer className="h-4 w-4" />
+                <Timer className="h-3.5 w-3.5" />
                 {secondsLeft}s
               </span>
             </>
           ) : (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-              <Shield className="h-4 w-4" />
+              <Shield className="h-3.5 w-3.5" />
               {room.code}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
@@ -425,8 +435,8 @@ export function NpatGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-2.5 sm:space-y-4">
             {gameState.phase === 'wheel' ? (
               <LetterWheel
                 key={`${gameState.roundNumber}:${gameState.currentLetter}`}
@@ -438,32 +448,32 @@ export function NpatGame(_props: GameComponentProps) {
             ) : null}
 
             {gameState.phase === 'writing' ? (
-              <div className="notebook-paper rounded-3xl border-2 border-[#1E2433] p-4 shadow-[0_6px_0_#1E2433] sm:p-6">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pl-9 sm:pl-10">
+              <div className="notebook-paper rounded-2xl border-2 border-[#1E2433] p-2.5 shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-5">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 pl-6 sm:mb-3 sm:pl-9">
                   <div>
-                    <h3 className="font-display text-lg font-bold text-[#1E2433] sm:text-xl">
-                      Fill starting with &ldquo;{gameState.currentLetter}&rdquo;
+                    <h3 className="font-display text-sm font-bold text-[#1E2433] sm:text-xl">
+                      &ldquo;{gameState.currentLetter}&rdquo; അക്ഷരത്തിൽ എഴുതൂ
                     </h3>
                     {stopperName ? (
-                      <p className="text-xs font-bold text-[#D95D39]">
-                        ✋ {stopperName} hit STOP! Hurry — final seconds!
+                      <p className="text-[11px] font-bold text-[#D95D39]">
+                        ✋ {stopperName} STOP വിളിച്ചു! വേഗം ലോക്ക് ചെയ്യൂ!
                       </p>
                     ) : null}
                   </div>
                   {isLocked ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3EB] px-3 py-1 text-xs font-bold text-[#2E6F40]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Locked!
+                      ലോക്ക് ചെയ്തു!
                     </span>
                   ) : null}
                 </div>
 
-                <div className="space-y-3 pl-9 sm:pl-10">
+                <div className="space-y-1.5 pl-6 sm:space-y-2.5 sm:pl-9">
                   {NPAT_CATEGORIES.map((cat, idx) => (
                     <div key={cat.key}>
                       <label
                         htmlFor={`npat-${cat.key}`}
-                        className="mb-1 flex items-center justify-between text-xs font-bold text-[#1E2433]/80"
+                        className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-[#1E2433]/85"
                       >
                         <span>
                           {cat.emoji} {cat.label}{' '}
@@ -479,6 +489,9 @@ export function NpatGame(_props: GameComponentProps) {
                         disabled={isLocked}
                         enterKeyHint={idx < 3 ? 'next' : 'done'}
                         value={draft[cat.key]}
+                        onFocus={(e) =>
+                          e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                        }
                         onChange={(e) =>
                           setDraft((prev) => ({ ...prev, [cat.key]: e.target.value }))
                         }
@@ -493,23 +506,26 @@ export function NpatGame(_props: GameComponentProps) {
                             ? cat.placeholderMl
                             : cat.placeholderEn
                         }
-                        className="min-h-[48px] w-full rounded-xl border-2 border-[#1E2433]/20 bg-white px-3.5 py-2.5 font-hand text-xl font-bold text-[#1E2433] outline-none transition focus:border-[#2E6F40] disabled:bg-[#FAF7F0] disabled:opacity-75"
+                        className="min-h-[38px] w-full rounded-xl border-2 border-[#1E2433]/20 bg-white px-3 py-1 font-hand text-lg font-bold text-[#1E2433] outline-none transition focus:border-[#2E6F40] disabled:bg-[#FAF7F0] disabled:opacity-75 sm:min-h-[46px] sm:py-2 sm:text-xl"
                       />
                     </div>
                   ))}
 
-                  <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
+                  <div className="flex flex-row gap-2 pt-1.5">
                     <button
                       type="button"
                       disabled={isLocked}
                       onClick={() => {
                         sound.playChitClaim();
+                        navigator.vibrate?.(25);
                         syncDraft(draft, true, false);
                       }}
-                      className="btn-tactile flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] px-5 py-3 font-display text-sm font-bold text-white disabled:opacity-50"
+                      className="btn-tactile flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] px-3 py-2 font-display text-xs font-bold text-white disabled:opacity-50 sm:min-h-[48px] sm:text-sm"
                     >
-                      <Lock className="h-4 w-4" />
-                      {isLocked ? 'Waiting for Others...' : 'Lock My Sheet'}
+                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isLocked ? 'കാത്തിരിക്കുന്നു...' : 'ലോക്ക് 🔒 (Lock My Sheet)'}
+                      </span>
                     </button>
 
                     {gameState.settings.allowStopButton && !gameState.stoppedByPlayerId ? (
@@ -518,12 +534,13 @@ export function NpatGame(_props: GameComponentProps) {
                         disabled={isLocked || !allFourFilled}
                         onClick={() => {
                           sound.playPoliceReveal();
+                          navigator.vibrate?.([35, 25, 35]);
                           syncDraft(draft, true, true);
                         }}
-                        className="btn-tactile flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] px-5 py-3 font-display text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                        className="btn-tactile flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] px-3.5 py-2 font-display text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[48px] sm:px-5 sm:text-sm"
                       >
-                        <Hand className="h-4 w-4" />
-                        STOP! (10s Bell)
+                        <Hand className="h-3.5 w-3.5 shrink-0" />
+                        STOP! (10s)
                       </button>
                     ) : null}
                   </div>
@@ -545,7 +562,7 @@ export function NpatGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

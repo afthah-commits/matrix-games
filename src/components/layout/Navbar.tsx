@@ -133,18 +133,20 @@ export function Navbar() {
             </Link>
           ) : null}
 
-          <button
-            type="button"
-            onClick={() => {
-              sound.playPop();
-              openSettings();
-            }}
-            aria-label={ui.settings}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FFFDF8] px-2 py-1 text-[11px] font-bold text-[#1E2433] transition hover:bg-[#F3ECE0] sm:px-2.5 sm:text-xs"
-          >
-            <Settings className="h-3.5 w-3.5 text-[#1D4E89]" />
-            <span>{isMl ? 'സെറ്റ്' : ui.settings}</span>
-          </button>
+          {!isInRoomRoute ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                openSettings();
+              }}
+              aria-label={ui.settings}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FFFDF8] px-2 py-1 text-[11px] font-bold text-[#1E2433] transition hover:bg-[#F3ECE0] sm:px-2.5 sm:text-xs"
+            >
+              <Settings className="h-3.5 w-3.5 text-[#1D4E89]" />
+              <span>{isMl ? 'സെറ്റ്' : ui.settings}</span>
+            </button>
+          ) : null}
         </div>
 
         {/* Wrapped Labeled Action Pills (zero icon-only ambiguity, zero horizontal overflow) */}

@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Crown, Eye, RotateCcw, Shield, Timer, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Eye, MessageSquare, RotateCcw, Shield, Timer, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -28,6 +28,7 @@ export function HandCricketGame(_props: GameComponentProps) {
 
   const gameState = room?.gameState as HandCricketGameState | null | undefined;
   const [secondsLeft, setSecondsLeft] = useState<number>(10);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastBallKeyRef = useRef<string>('');
   const lastWinnerRef = useRef<string | null>(null);
 
@@ -41,10 +42,12 @@ export function HandCricketGame(_props: GameComponentProps) {
         const timer = setTimeout(() => {
           if (gameState.lastBall?.isOut) {
             sound.playWicketOut();
+            navigator.vibrate?.([55, 35, 55]);
           } else {
             const runs = gameState.lastBall?.runsScored ?? 0;
             sound.playCricketHit(runs);
             if (runs === 4 || runs === 6) {
+              navigator.vibrate?.(35);
               confetti({
                 particleCount: runs === 6 ? 70 : 40,
                 spread: 60,
@@ -429,106 +432,106 @@ export function HandCricketGame(_props: GameComponentProps) {
       : null;
 
   return (
-    <div className="space-y-4">
-      {/* Sticky Compact Header */}
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2.5 sm:space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Hand Cricket 1v1
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              ഹാൻഡ് ക്രിക്കറ്റ് &bull; {gameState.settings.wickets} വിക്കറ്റ്
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              {gameState.settings.wickets} Wkt &bull;{' '}
-              {gameState.settings.maxBalls > 0 ? '1 Over' : 'Unlimited Balls'}
+            <p className="truncate text-[11px] font-semibold text-[#1E2433]/65">
+              {p1 ? getAvatarMeta(p1.avatar).emoji : '🏏'} {p1?.name} vs {p2 ? getAvatarMeta(p2.avatar).emoji : '⚾'} {p2?.name}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {gameState.phase === 'batting' ? (
             <span
-              className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
+              className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2.5 font-display text-xs font-bold ${
                 secondsLeft <= 4
                   ? 'animate-pulse bg-[#D95D39] text-white'
                   : 'bg-[#E7F0FA] text-[#1D4E89]'
               }`}
             >
-              <Timer className="h-4 w-4" />
+              <Timer className="h-3.5 w-3.5" />
               {secondsLeft}s
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-              <Shield className="h-4 w-4" />
+            <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+              <Shield className="h-3.5 w-3.5" />
               {room.code}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
-      {/* Active Pitch Matchup & Spectators Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-2 font-bold text-[#1E2433]">
-          <span>{p1 ? getAvatarMeta(p1.avatar).emoji : '🏏'} {p1?.name}</span>
-          <span className="rounded-md bg-[#FDF5E2] px-1.5 py-0.5 text-[10px] text-[#9B6B0D]">
-            VS
+      {spectatorIds.length > 0 ? (
+        <div className="flex items-center gap-1.5 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] px-3 py-1.5 text-[11px] font-semibold text-[#1D4E89]">
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            കാഴ്ചക്കാർ ({spectatorIds.length}):{' '}
+            {spectatorIds
+              .map((id) => room.players[id]?.name)
+              .filter(Boolean)
+              .join(', ')}
           </span>
-          <span>{p2 ? getAvatarMeta(p2.avatar).emoji : '⚾'} {p2?.name}</span>
         </div>
+      ) : null}
 
-        {spectatorIds.length > 0 ? (
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1D4E89]">
-            <Eye className="h-3.5 w-3.5" />
-            <span>
-              Watching ({spectatorIds.length}):{' '}
-              {spectatorIds
-                .map((id) => room.players[id]?.name)
-                .filter(Boolean)
-                .join(', ')}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2.5 sm:space-y-4">
           {/* TOSS PHASES */}
           {gameState.phase === 'toss-call' ? (
-            <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-6 text-center shadow-[0_6px_0_#1E2433]">
+            <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 text-center shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-6">
               <span className="text-3xl">🪙</span>
-              <h3 className="font-display mt-2 text-2xl font-bold text-[#1E2433]">
-                Odd or Even Toss!
+              <h3 className="font-display mt-1.5 text-xl font-bold text-[#1E2433] sm:text-2xl">
+                ഒറ്റയോ ഇരട്ടയോ? (Odd or Even Toss!)
               </h3>
-              <p className="mt-1 text-sm text-[#1E2433]/75">
+              <p className="mt-1 text-xs text-[#1E2433]/75 sm:text-sm">
                 {profile.id === gameState.tossCallerId
-                  ? 'Your call! Pick Odd or Even.'
-                  : `Waiting for ${room.players[gameState.tossCallerId]?.name || 'Player 1'} to call Odd or Even...`}
+                  ? 'നിങ്ങളുടെ കോൾ! Odd അല്ലെങ്കിൽ Even തിരഞ്ഞെടുക്കൂ.'
+                  : `${room.players[gameState.tossCallerId]?.name || 'Player 1'} ടോസ് വിളിക്കുന്നു...`}
               </p>
 
               {profile.id === gameState.tossCallerId ? (
-                <div className="mx-auto mt-5 grid max-w-xs grid-cols-2 gap-3">
+                <div className="mx-auto mt-4 grid max-w-xs grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => handleTossCall('odd')}
-                    className="btn-tactile min-h-[52px] rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] font-display text-base font-bold text-white"
+                    className="btn-tactile min-h-[48px] rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] font-display text-base font-bold text-white"
                   >
-                    Odd
+                    ഒറ്റ (Odd)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTossCall('even')}
-                    className="btn-tactile min-h-[52px] rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-base font-bold text-white"
+                    className="btn-tactile min-h-[48px] rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-base font-bold text-white"
                   >
-                    Even
+                    ഇരട്ട (Even)
                   </button>
                 </div>
               ) : null}
@@ -536,14 +539,14 @@ export function HandCricketGame(_props: GameComponentProps) {
           ) : null}
 
           {gameState.phase === 'toss-fingers' ? (
-            <div className="space-y-4">
-              <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 text-center shadow-[0_6px_0_#1E2433]">
+            <div className="space-y-2.5 sm:space-y-4">
+              <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 text-center shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-5">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#1D4E89]">
-                  {room.players[gameState.tossCallerId]?.name} called{' '}
+                  {room.players[gameState.tossCallerId]?.name} വിളിച്ചത്{' '}
                   <span className="text-[#D95D39]">{gameState.tossCall?.toUpperCase()}</span>
                 </p>
-                <h3 className="font-display mt-1 text-xl font-bold text-[#1E2433]">
-                  Throw Your Toss Finger (1–6)!
+                <h3 className="font-display mt-1 text-lg font-bold text-[#1E2433] sm:text-xl">
+                  ടോസ് വിരൽ കാണിക്കൂ (1–6)!
                 </h3>
               </div>
 
@@ -551,7 +554,7 @@ export function HandCricketGame(_props: GameComponentProps) {
                 <FingerThumbBar
                   selectedFinger={gameState.tossPicks?.[profile.id] ?? null}
                   disabled={Boolean(gameState.tossPicks?.[profile.id])}
-                  label="Pick Toss Finger"
+                  label="ടോസ് വിരൽ തിരഞ്ഞെടുക്കൂ"
                   onSelect={(val) => handleTossFinger(val)}
                 />
               ) : (
@@ -563,37 +566,37 @@ export function HandCricketGame(_props: GameComponentProps) {
           ) : null}
 
           {gameState.phase === 'toss-decision' ? (
-            <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-6 text-center shadow-[0_6px_0_#1E2433]">
+            <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 text-center shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-6">
               <span className="text-3xl">🏆</span>
-              <h3 className="font-display mt-2 text-2xl font-bold text-[#1E2433]">
-                {room.players[gameState.tossWinnerId || '']?.name} Won the Toss!
+              <h3 className="font-display mt-1.5 text-xl font-bold text-[#1E2433] sm:text-2xl">
+                {room.players[gameState.tossWinnerId || '']?.name} ടോസ് ജയിച്ചു!
               </h3>
               <p className="mt-1 text-xs font-semibold text-[#1E2433]/65">
-                {p1?.name} threw {gameState.tossPicks?.[p1Id]} + {p2?.name} threw{' '}
-                {gameState.tossPicks?.[p2Id]} ={' '}
+                {p1?.name} ({gameState.tossPicks?.[p1Id]}) + {p2?.name} (
+                {gameState.tossPicks?.[p2Id]}) ={' '}
                 {(gameState.tossPicks?.[p1Id] || 0) + (gameState.tossPicks?.[p2Id] || 0)}
               </p>
 
               {profile.id === gameState.tossWinnerId ? (
-                <div className="mx-auto mt-5 grid max-w-sm grid-cols-2 gap-3">
+                <div className="mx-auto mt-4 grid max-w-sm grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => handleTossDecision('bat')}
-                    className="btn-tactile min-h-[54px] rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-base font-bold text-white"
+                    className="btn-tactile min-h-[48px] rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-sm font-bold text-white sm:text-base"
                   >
-                    🏏 Bat First
+                    🏏 ബാറ്റിംഗ് (Bat First)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTossDecision('bowl')}
-                    className="btn-tactile min-h-[54px] rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-base font-bold text-white"
+                    className="btn-tactile min-h-[48px] rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-sm font-bold text-white sm:text-base"
                   >
-                    ⚾ Bowl First
+                    ⚾ ബൗളിംഗ് (Bowl First)
                   </button>
                 </div>
               ) : (
                 <p className="mt-4 text-xs font-bold text-[#1D4E89]">
-                  Waiting for toss winner to choose Bat or Bowl...
+                  ടോസ് ജേതാവ് Bat/Bowl തീരുമാനിക്കുന്നു...
                 </p>
               )}
             </div>
@@ -604,16 +607,16 @@ export function HandCricketGame(_props: GameComponentProps) {
             gameState.phase === 'clash-reveal' ||
             gameState.phase === 'innings-break') &&
           activeInnings ? (
-            <div className="space-y-4">
+            <div className="space-y-2.5 sm:space-y-4">
               {/* Broadcast-style Cricket Score Strip */}
-              <div className="rounded-3xl border-2 border-[#1E2433] bg-[#1E2433] p-4 text-[#FFFDF8] shadow-[0_6px_0_rgba(30,36,51,0.28)] sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl border-2 border-[#1E2433] bg-[#1E2433] p-3 text-[#FFFDF8] shadow-[0_5px_0_rgba(30,36,51,0.28)] sm:rounded-3xl sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="rounded-full bg-[#2E6F40] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                      Innings {gameState.inningsNumber} of 2
+                    <span className="rounded-full bg-[#2E6F40] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                      ഇന്നിംഗ്സ് {gameState.inningsNumber}/2
                     </span>
-                    <div className="mt-1.5 flex items-baseline gap-2">
-                      <span className="font-display text-3xl font-bold text-[#E5A93B] sm:text-4xl">
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="font-display text-2xl font-bold text-[#E5A93B] sm:text-4xl">
                         {activeInnings.runs}/{activeInnings.wickets}
                       </span>
                       <span className="text-xs font-semibold text-white/75">
@@ -621,38 +624,38 @@ export function HandCricketGame(_props: GameComponentProps) {
                         {gameState.settings.maxBalls > 0
                           ? `/${gameState.settings.maxBalls}`
                           : ''}{' '}
-                        balls)
+                        പന്ത്)
                       </span>
                     </div>
                   </div>
 
-                  <div className="text-right text-xs">
+                  <div className="text-right text-[11px] sm:text-xs">
                     <p className="font-bold text-[#E8F3EB]">
-                      🏏 Batting: {batter?.name}
+                      🏏 ബാറ്റിംഗ്: {batter?.name}
                     </p>
                     <p className="font-bold text-[#E7F0FA]">
-                      ⚾ Bowling: {bowler?.name}
+                      ⚾ ബൗളിംഗ്: {bowler?.name}
                     </p>
                   </div>
                 </div>
 
                 {gameState.inningsNumber === 2 && runsNeeded !== null ? (
-                  <div className="mt-3 rounded-xl bg-white/10 px-3 py-1.5 text-center font-display text-sm font-bold text-[#E5A93B]">
+                  <div className="mt-2 rounded-xl bg-white/10 px-2.5 py-1 text-center font-display text-xs font-bold text-[#E5A93B] sm:text-sm">
                     {runsNeeded === 0
-                      ? 'Target Reached!'
+                      ? 'ലക്ഷ്യം നേടി!'
                       : ballsRemaining !== null
-                        ? `Target ${gameState.target}: Need ${runsNeeded} run${runsNeeded === 1 ? '' : 's'} off ${ballsRemaining} ball${ballsRemaining === 1 ? '' : 's'}`
-                        : `Target ${gameState.target}: Need ${runsNeeded} more run${runsNeeded === 1 ? '' : 's'}`}
+                        ? `ടാർഗറ്റ് ${gameState.target}: ${ballsRemaining} പന്തിൽ ${runsNeeded} റൺസ് വേണം`
+                        : `ടാർഗറ്റ് ${gameState.target}: ജയിക്കാൻ ${runsNeeded} റൺസ് കൂടി വേണം`}
                   </div>
                 ) : null}
 
                 {/* Recent Ball Chips */}
                 {activeInnings.log.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-1">
                     {activeInnings.log.map((b, i) => (
                       <span
                         key={i}
-                        className={`flex h-7 min-w-[28px] items-center justify-center rounded-lg px-1.5 font-display text-xs font-bold ${
+                        className={`flex h-6 min-w-[24px] items-center justify-center rounded-md px-1 font-display text-[11px] font-bold ${
                           b.isOut
                             ? 'bg-[#D95D39] text-white'
                             : b.runsScored >= 4
@@ -668,13 +671,13 @@ export function HandCricketGame(_props: GameComponentProps) {
               </div>
 
               {gameState.phase === 'innings-break' ? (
-                <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FDF5E2] p-6 text-center shadow-[0_6px_0_#1E2433]">
+                <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FDF5E2] p-4 text-center shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-6">
                   <span className="text-3xl">🔄</span>
-                  <h3 className="font-display mt-2 text-2xl font-bold text-[#1E2433]">
-                    Innings Break!
+                  <h3 className="font-display mt-1.5 text-xl font-bold text-[#1E2433] sm:text-2xl">
+                    ഇന്നിംഗ്സ് ഇടവേള! (Innings Break)
                   </h3>
                   <p className="mt-1 text-sm font-bold text-[#D95D39]">
-                    {bowler?.name} needs {gameState.target} runs to win!
+                    {bowler?.name}-ന് ജയിക്കാൻ {gameState.target} റൺസ് വേണം!
                   </p>
                 </div>
               ) : null}
@@ -695,14 +698,14 @@ export function HandCricketGame(_props: GameComponentProps) {
                     disabled={Boolean(gameState.ballPicks?.[profile.id])}
                     label={
                       isBatter
-                        ? '🏏 You are Batting — Pick Runs (1–6)'
-                        : '⚾ You are Bowling — Guess & Knock Out!'
+                        ? '🏏 ബാറ്റിംഗ് — റൺസ് തിരഞ്ഞെടുക്കൂ (1–6)'
+                        : '⚾ ബൗളിംഗ് — ഔട്ടാക്കാൻ നമ്പർ ഇടൂ!'
                     }
                     onSelect={(val) => handleBallFinger(val)}
                   />
                 ) : (
-                  <div className="rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] p-5 text-center text-sm font-bold text-[#1D4E89]">
-                    🍿 Watching Live: {batter?.name} vs {bowler?.name} — send reactions below!
+                  <div className="rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA] p-4 text-center text-xs font-bold text-[#1D4E89]">
+                    🍿 ലൈവ് കളി: {batter?.name} vs {bowler?.name} — റിയാക്ഷൻ അയക്കൂ!
                   </div>
                 )
               ) : null}
@@ -788,7 +791,7 @@ export function HandCricketGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

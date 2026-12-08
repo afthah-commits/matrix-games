@@ -12,6 +12,20 @@ type BroadcastPayload =
   | { type: 'ROOM_UPDATED'; code: string; room: RoomState }
   | { type: 'PUBLIC_ROOMS_UPDATED'; list: PublicRoomSummary[] };
 
+function stripUndefined<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : stripUndefined(item))) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      out[k] = stripUndefined(v);
+    }
+  }
+  return out as T;
+}
+
 function toPublicSummary(room: RoomState): PublicRoomSummary | null {
   const players = Object.values(room.players || {});
   if (room.visibility !== 'public' || players.length === 0) return null;
@@ -377,7 +391,7 @@ class SyncEngine {
   }
 
   public async createRoom(room: RoomState): Promise<void> {
-    const normalized = normalizeRoomState(room) ?? room;
+    const normalized = stripUndefined(normalizeRoomState(room) ?? room);
     const db = getFirebaseDatabase();
     if (db) {
       await set(ref(db, `rooms/${normalized.code}`), normalized);
@@ -399,7 +413,7 @@ class SyncEngine {
         if (!normalizedCurrent) return undefined;
         const nextRaw = mutator(normalizedCurrent);
         if (!nextRaw) return undefined;
-        const next = normalizeRoomState(nextRaw) ?? nextRaw;
+        const next = stripUndefined(normalizeRoomState(nextRaw) ?? nextRaw);
         next.updatedAt = Date.now();
         resultRoom = next;
         return next;
