@@ -1,5 +1,6 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, Shield, Timer, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquare, Shield, Timer, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -8,6 +9,7 @@ import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   computeQuizPoints,
@@ -27,10 +29,13 @@ const OPTION_COLORS = [
 export function QuizClashGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as QuizClashGameState | null | undefined;
   const [secondsLeft, setSecondsLeft] = useState(12);
   const [progressPct, setProgressPct] = useState(100);
+  const [streak, setStreak] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const submitAnswer = useCallback(
     async (optionIndex: number, actorId?: string) => {
@@ -94,8 +99,15 @@ export function QuizClashGame(_props: GameComponentProps) {
       });
 
       if (id === profile.id) {
-        if (wasCorrect) sound.playPop();
-        else sound.playFlipCard();
+        if (wasCorrect) {
+          sound.playPop();
+          navigator.vibrate?.(25);
+          setStreak((s) => s + 1);
+        } else {
+          sound.playFlipCard();
+          navigator.vibrate?.(45);
+          setStreak(0);
+        }
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -198,6 +210,7 @@ export function QuizClashGame(_props: GameComponentProps) {
   const handlePlayAgain = useCallback(async () => {
     if (!gameState) return;
     sound.playPaperRustle();
+    setStreak(0);
     await resetScores();
     await mutateRoomState<QuizClashGameState>((curr) => ({
       ...curr,
@@ -217,50 +230,69 @@ export function QuizClashGame(_props: GameComponentProps) {
 
   if (!room || !gameState) return null;
 
-  const q = gameState.questions[gameState.currentIndex];
-  const myAnswer = gameState.answers?.[profile.id];
+  const questions = gameState.questions || [];
+  const q = questions[gameState.currentIndex];
+  const answersMap = gameState.answers || {};
+  const myAnswer = answersMap[profile.id];
+  const myPts = (gameState.totalPoints || {})[profile.id] ?? 0;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.1)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Quiz Clash Kerala
-            </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              Question {gameState.currentIndex + 1} / {gameState.questions.length}
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
+              ക്വിസ് ക്ലാഷ് · {gameState.currentIndex + 1}/{questions.length} · {myPts} pts
+              {streak >= 2 ? ` · 🔥${streak}` : ''}
             </p>
           </div>
         </div>
 
-        {gameState.phase === 'question' ? (
-          <span
-            className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
-              secondsLeft <= 4
-                ? 'animate-pulse bg-[#D95D39] text-white'
-                : 'bg-[#E7F0FA] text-[#1D4E89]'
-            }`}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {gameState.phase === 'question' ? (
+            <span
+              className={`inline-flex h-9 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2.5 font-display text-xs font-bold sm:text-sm ${
+                secondsLeft <= 4
+                  ? 'animate-pulse bg-[#D95D39] text-white'
+                  : 'bg-[#E7F0FA] text-[#1D4E89]'
+              }`}
+            >
+              <Timer className="h-3.5 w-3.5" />
+              {secondsLeft}s
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+              <Shield className="h-3.5 w-3.5" />
+              {room.code}
+            </span>
+          )}
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433] lg:hidden"
           >
-            <Timer className="h-4 w-4" />
-            {secondsLeft}s
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
-            {room.code}
-          </span>
-        )}
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {gameState.phase === 'podium' ? (
@@ -271,12 +303,15 @@ export function QuizClashGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid gap-3 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="space-y-2 sm:space-y-3">
             {q ? (
-              <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 shadow-[0_8px_0_#1E2433] sm:p-6">
+              <div
+                data-testid="quiz-card"
+                className={`rounded-3xl border-2 bg-[#FFFDF8] p-3.5 shadow-[0_6px_0_#1E2433] sm:p-6 ${theme.boardBorder}`}
+              >
                 {gameState.phase === 'question' ? (
-                  <div className="mb-3 h-2.5 w-full overflow-hidden rounded-full bg-[#FAF7F0] border border-[#1E2433]/15">
+                  <div className="mb-2.5 h-2 w-full overflow-hidden rounded-full border border-[#1E2433]/15 bg-[#FAF7F0] sm:mb-3 sm:h-2.5">
                     <div
                       className="h-full bg-[#2E6F40] transition-all duration-100"
                       style={{ width: `${progressPct}%` }}
@@ -284,15 +319,15 @@ export function QuizClashGame(_props: GameComponentProps) {
                   </div>
                 ) : null}
 
-                <span className="inline-block rounded-full bg-[#FDF5E2] px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#9B6B0D]">
+                <span className="inline-block rounded-full bg-[#FDF5E2] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9B6B0D] sm:text-[11px]">
                   {q.topic}
                 </span>
 
-                <h3 className="font-display mt-2 text-xl font-bold leading-snug text-[#1E2433] sm:text-2xl">
+                <h3 className="font-display mt-1.5 text-base font-bold leading-snug text-[#1E2433] sm:mt-2 sm:text-2xl">
                   {q.prompt}
                 </h3>
 
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid gap-2 sm:mt-5 sm:grid-cols-2 sm:gap-3">
                   {q.options.map((opt, idx) => {
                     const isSelected = myAnswer?.optionIndex === idx;
                     const isCorrectOpt = q.correctIndex === idx;
@@ -315,15 +350,16 @@ export function QuizClashGame(_props: GameComponentProps) {
                       <button
                         key={idx}
                         type="button"
+                        data-testid={`quiz-opt-${idx}`}
                         disabled={gameState.phase !== 'question' || Boolean(myAnswer)}
                         onClick={() => submitAnswer(idx)}
-                        className={`btn-tactile flex min-h-[58px] items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left transition ${cardStyle}`}
+                        className={`btn-tactile flex min-h-[48px] touch-manipulation items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2 text-left transition sm:min-h-[58px] sm:px-4 sm:py-3 ${cardStyle}`}
                       >
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-current/25 bg-white/80 font-display text-sm font-bold text-[#1E2433]">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-current/25 bg-white/80 font-display text-xs font-bold text-[#1E2433] sm:h-8 sm:w-8 sm:text-sm">
                             {OPTION_LETTERS[idx]}
                           </span>
-                          <span className="font-display text-sm font-bold sm:text-base">
+                          <span className="font-display text-xs font-bold sm:text-base">
                             {opt}
                           </span>
                         </div>
@@ -339,38 +375,39 @@ export function QuizClashGame(_props: GameComponentProps) {
                 </div>
 
                 {gameState.phase === 'question' && myAnswer ? (
-                  <p className="mt-4 text-center text-xs font-bold text-[#1D4E89]">
-                    Answer locked! Waiting for remaining players ({Object.keys(gameState.answers).length}/{playersList.length})...
+                  <p className="mt-3 text-center text-xs font-bold text-[#1D4E89]">
+                    ഉത്തരം ലോക്ക് ചെയ്തു! ({Object.keys(answersMap).length}/{playersList.length})
                   </p>
                 ) : null}
 
                 {gameState.phase === 'reveal' ? (
-                  <div className="mt-5 space-y-3 border-t border-dashed border-[#1E2433]/15 pt-4">
-                    <div className="rounded-2xl bg-[#FAF7F0] p-3.5 text-xs font-medium text-[#1E2433]/85">
-                      <strong className="text-[#2E6F40]">Did you know?</strong> {q.fact}
+                  <div className="mt-3 space-y-2 border-t border-dashed border-[#1E2433]/15 pt-3 sm:mt-5 sm:space-y-3 sm:pt-4">
+                    <div className="rounded-xl bg-[#FAF7F0] p-2.5 text-xs font-medium text-[#1E2433]/85 sm:rounded-2xl sm:p-3.5">
+                      <strong className="text-[#2E6F40]">അറിയാമോ?</strong> {q.fact}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-hand text-xl font-bold text-[#1D4E89]">
+                      <span className="font-hand text-lg font-bold text-[#1D4E89] sm:text-xl">
                         {myAnswer?.correct
-                          ? `Awesome! +${myAnswer.points} pts`
-                          : 'Better luck on the next one!'}
+                          ? `ശരിയുത്തരം! +${myAnswer.points}${streak >= 2 ? ` 🔥 ${streak}x` : ''}`
+                          : 'അടുത്ത ചോദ്യത്തിൽ നോക്കാം!'}
                       </span>
 
                       {isHost ? (
                         <button
                           type="button"
+                          data-testid="quiz-next-btn"
                           onClick={handleNextQuestion}
-                          className="btn-tactile inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-5 py-2.5 font-display text-sm font-bold text-white"
+                          className="btn-tactile inline-flex min-h-[44px] touch-manipulation items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-4 py-2 font-display text-xs font-bold text-white sm:min-h-[48px] sm:px-5 sm:text-sm"
                         >
-                          {gameState.currentIndex + 1 >= gameState.questions.length
-                            ? 'Open Final Podium 🏆'
-                            : 'Next Question'}
+                          {gameState.currentIndex + 1 >= questions.length
+                            ? 'ഫലം കാണാം 🏆'
+                            : 'അടുത്ത ചോദ്യം'}
                           <ArrowRight className="h-4 w-4" />
                         </button>
                       ) : (
                         <span className="text-xs font-bold text-[#1D4E89]">
-                          Waiting for Host...
+                          ഹോസ്റ്റിനായി കാത്തിരിക്കുന്നു...
                         </span>
                       )}
                     </div>
@@ -382,7 +419,7 @@ export function QuizClashGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${drawerOpen ? 'block' : 'hidden'} space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

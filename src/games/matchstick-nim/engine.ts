@@ -42,17 +42,19 @@ export function takeNimSticks(
   playerNames: Record<string, string>
 ): NimGameState | null {
   if (state.phase !== 'playing') return null;
-  const expectedId = state.rotationOrder[state.currentTurnIdx];
+  const rotationOrder = state.rotationOrder || [];
+  const rows = [0, 1, 2, 3].map((i) => state.rows?.[i] ?? 0);
+  const expectedId = rotationOrder[state.currentTurnIdx];
   if (playerId !== expectedId) return null;
-  if (rowIdx < 0 || rowIdx >= state.rows.length) return null;
+  if (rowIdx < 0 || rowIdx >= rows.length) return null;
   if (count < 1 || count > 3) return null;
 
-  const avail = state.rows[rowIdx] ?? 0;
+  const avail = rows[rowIdx] ?? 0;
   if (avail < count) return null;
 
-  const nextRows = state.rows.map((v, i) => (i === rowIdx ? v - count : v));
+  const nextRows = rows.map((v, i) => (i === rowIdx ? v - count : v));
   const totalLeft = nextRows.reduce((a, b) => a + b, 0);
-  const [p0, p1] = state.rotationOrder;
+  const [p0, p1] = rotationOrder;
   const oppId = playerId === p0 ? p1 : p0;
   const moverName = playerNames[playerId] ?? 'Player';
   const oppName = playerNames[oppId] ?? 'Opponent';
@@ -60,7 +62,7 @@ export function takeNimSticks(
   if (totalLeft === 0) {
     const winnerId = state.settings.rule === 'misere' ? oppId : playerId;
     const winnerName = playerNames[winnerId] ?? 'Winner';
-    const nextScores = { ...state.matchScores };
+    const nextScores = { ...(state.matchScores || {}) };
     nextScores[winnerId] = (nextScores[winnerId] ?? 0) + 1;
     return {
       ...state,
@@ -70,8 +72,8 @@ export function takeNimSticks(
       matchScores: nextScores,
       lastAction:
         state.settings.rule === 'misere'
-          ? `🔥 ${moverName} had to take the last stick — ${winnerName} wins!`
-          : `🔥 ${moverName} claimed the final stick to win!`,
+          ? `🔥 ${moverName} അവസാന കൊള്ളി എടുത്തു — ${winnerName} ജയിച്ചു!`
+          : `🔥 ${moverName} അവസാന കൊള്ളി എടുത്തു ജയിച്ചു!`,
     };
   }
 
@@ -80,7 +82,7 @@ export function takeNimSticks(
     ...state,
     rows: nextRows,
     currentTurnIdx: nextIdx,
-    lastAction: `${moverName} took ${count} stick${count === 1 ? '' : 's'} from Row ${rowIdx + 1} — ${oppName}'s turn`,
+    lastAction: `${moverName} (${count} എണ്ണം) — ഇനി ${oppName}`,
   };
 }
 
@@ -88,7 +90,8 @@ export function pickNimBotMove(state: NimGameState): {
   rowIdx: number;
   count: number;
 } {
-  const nonEmpty = state.rows
+  const rows = [0, 1, 2, 3].map((i) => state.rows?.[i] ?? 0);
+  const nonEmpty = rows
     .map((cnt, idx) => ({ cnt, idx }))
     .filter((r) => r.cnt > 0);
   if (nonEmpty.length === 0) return { rowIdx: 0, count: 1 };

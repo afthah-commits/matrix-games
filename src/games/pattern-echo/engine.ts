@@ -152,17 +152,21 @@ export function submitEchoTap(
   playerName: string,
   now = Date.now()
 ): { nextState: PatternEchoGameState; correct: boolean; completedRound: boolean } | null {
+  const statusMap = state.playerStatus || {};
+  const progressMap = state.progress || {};
+  const scoresMap = state.scores || {};
+  const sequence = state.sequence || [];
   if (state.phase !== 'input') return null;
-  if (state.playerStatus[playerId] !== 'alive') return null;
+  if (statusMap[playerId] !== 'alive') return null;
 
-  const idx = state.progress[playerId] ?? 0;
-  const expected = state.sequence[idx];
+  const idx = progressMap[playerId] ?? 0;
+  const expected = sequence[idx];
 
   if (padIdx !== expected) {
     const failedState: PatternEchoGameState = {
       ...state,
-      playerStatus: { ...state.playerStatus, [playerId]: 'eliminated' },
-      lastAction: `💥 ${playerName} missed the pattern!`,
+      playerStatus: { ...statusMap, [playerId]: 'eliminated' },
+      lastAction: `💥 ${playerName} തെറ്റിപ്പോയി!`,
     };
     return {
       correct: false,
@@ -172,24 +176,24 @@ export function submitEchoTap(
   }
 
   const nextIdx = idx + 1;
-  const completedRound = nextIdx >= state.sequence.length;
+  const completedRound = nextIdx >= sequence.length;
   const nextStatus: Record<string, EchoPlayerStatus> = {
-    ...state.playerStatus,
+    ...statusMap,
     [playerId]: completedRound ? 'cleared' : 'alive',
   };
   const nextScores = {
-    ...state.scores,
+    ...scoresMap,
     [playerId]:
-      (state.scores[playerId] ?? 0) + (completedRound ? state.sequence.length * 10 : 0),
+      (scoresMap[playerId] ?? 0) + (completedRound ? sequence.length * 10 : 0),
   };
 
   const steppedState: PatternEchoGameState = {
     ...state,
     playerStatus: nextStatus,
-    progress: { ...state.progress, [playerId]: nextIdx },
+    progress: { ...progressMap, [playerId]: nextIdx },
     scores: nextScores,
     lastAction: completedRound
-      ? `✅ ${playerName} echoed all ${state.sequence.length} notes!`
+      ? `✅ ${playerName} ${sequence.length} സ്വരങ്ങളും ശരിയാക്കി!`
       : state.lastAction,
   };
 

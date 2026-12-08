@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Check, Clock, Eye, Skull, Volume2 } from 'lucide-react';
+import { Check, Clock, Eye, MessageSquare, Skull, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -10,6 +11,7 @@ import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
 import { getAvatarMeta } from '../../utils/avatars';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   ECHO_PADS,
@@ -24,11 +26,13 @@ import type { PatternEchoGameState } from './types';
 export function PatternEchoGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as PatternEchoGameState | null | undefined;
   const [activeLitPad, setActiveLitPad] = useState<number | null>(null);
   const [pressedPad, setPressedPad] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(5);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const lastChimedStepRef = useRef<string>('');
 
   const playerMap = useMemo(() => {
@@ -193,10 +197,11 @@ export function PatternEchoGame(_props: GameComponentProps) {
 
   const handlePadTap = async (padIdx: number) => {
     if (!gameState || gameState.phase !== 'input') return;
-    if (gameState.playerStatus[profile.id] !== 'alive') return;
+    if ((gameState.playerStatus || {})[profile.id] !== 'alive') return;
 
     const meta = ECHO_PADS[padIdx];
     if (meta) sound.playNote(meta.freq, 0.2);
+    navigator.vibrate?.(18);
 
     setPressedPad(padIdx);
     window.setTimeout(() => {
@@ -215,10 +220,12 @@ export function PatternEchoGame(_props: GameComponentProps) {
       };
     });
 
-    if (res?.gameState?.playerStatus[profile.id] === 'eliminated') {
+    if (res?.gameState?.playerStatus?.[profile.id] === 'eliminated') {
       sound.playEliminate();
-    } else if (res?.gameState?.playerStatus[profile.id] === 'cleared') {
+      navigator.vibrate?.(45);
+    } else if (res?.gameState?.playerStatus?.[profile.id] === 'cleared') {
       sound.playCatchSuccess();
+      navigator.vibrate?.(30);
     }
   };
 
@@ -264,25 +271,29 @@ export function PatternEchoGame(_props: GameComponentProps) {
   }
 
   const pads = ECHO_PADS.slice(0, gameState.settings.padCount);
-  const myStatus = gameState.playerStatus[profile.id] ?? 'eliminated';
-  const myProgress = gameState.progress[profile.id] ?? 0;
+  const statusMap = gameState.playerStatus || {};
+  const progressMap = gameState.progress || {};
+  const playerOrder = gameState.playerOrder || [];
+  const safeSeq = gameState.sequence || [];
+  const myStatus = statusMap[profile.id] ?? 'eliminated';
+  const myProgress = progressMap[profile.id] ?? 0;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
       {/* Header */}
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#E8F3EB] px-2.5 py-1 text-xs font-extrabold text-[#2E6F40]">
-            Round {gameState.roundNumber} · {gameState.sequence.length} Notes
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-extrabold text-[#2E6F40] sm:text-xs">
+            റൗണ്ട് {gameState.roundNumber} · {safeSeq.length}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            {gameState.lastAction}
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {gameState.phase === 'watching' ? 'ശ്രദ്ധിക്കൂ 👀' : 'നിങ്ങളുടെ ഊഴം 👆'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${
               gameState.phase === 'watching'
                 ? 'bg-[#FDF5E2] text-[#9B6B0D]'
                 : secondsLeft <= 3
@@ -292,7 +303,7 @@ export function PatternEchoGame(_props: GameComponentProps) {
           >
             {gameState.phase === 'watching' ? (
               <>
-                <Eye className="h-3.5 w-3.5" /> Watch Pattern...
+                <Eye className="h-3.5 w-3.5" /> ശ്രദ്ധിക്കൂ 👀
               </>
             ) : (
               <>
@@ -300,11 +311,27 @@ export function PatternEchoGame(_props: GameComponentProps) {
               </>
             )}
           </div>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -312,19 +339,19 @@ export function PatternEchoGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col gap-2 lg:col-span-8">
           {/* Player Status Strip */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {gameState.playerOrder.map((pid) => {
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
+            {playerOrder.map((pid) => {
               const pl = playerMap[pid];
               const av = getAvatarMeta(pl?.avatar || 'chaya');
-              const st = gameState.playerStatus[pid];
-              const prog = gameState.progress[pid] ?? 0;
+              const st = statusMap[pid];
+              const prog = progressMap[pid] ?? 0;
               return (
                 <div
                   key={pid}
-                  className={`flex items-center gap-2 rounded-2xl border p-2.5 transition ${
+                  className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 transition sm:rounded-2xl sm:p-2.5 ${
                     st === 'eliminated'
                       ? 'border-dashed border-slate-300 bg-slate-100 opacity-55'
                       : st === 'cleared'
@@ -333,26 +360,26 @@ export function PatternEchoGame(_props: GameComponentProps) {
                   }`}
                 >
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base ${av.bgClass}`}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm sm:h-9 sm:w-9 sm:rounded-xl sm:text-base ${av.bgClass}`}
                   >
                     {av.emoji}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-extrabold text-[#1E3A5F]">
+                    <div className="truncate text-[11px] font-extrabold text-[#1E3A5F] sm:text-xs">
                       {pl?.name ?? 'Player'}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                    <div className="flex items-center gap-1 text-[10px] font-bold sm:text-[11px]">
                       {st === 'eliminated' ? (
                         <span className="inline-flex items-center gap-0.5 text-[#C84B31]">
-                          <Skull className="h-3 w-3" /> Out
+                          <Skull className="h-3 w-3" /> ഔട്ട്
                         </span>
                       ) : st === 'cleared' ? (
                         <span className="inline-flex items-center gap-0.5 text-[#2E6F40]">
-                          <Check className="h-3 w-3" /> Cleared!
+                          <Check className="h-3 w-3" /> ജയം!
                         </span>
                       ) : (
                         <span className="text-[#64748B]">
-                          {prog} / {gameState.sequence.length}
+                          {prog}/{safeSeq.length}
                         </span>
                       )}
                     </div>
@@ -363,20 +390,23 @@ export function PatternEchoGame(_props: GameComponentProps) {
           </div>
 
           {/* Interactive Echo Pads */}
-          <div className="paper-card flex flex-col items-center gap-4 p-4 sm:p-6">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#64748B]">
-              <Volume2 className="h-4 w-4 text-[#2E6F40]" />
+          <div
+            data-testid="echo-pads-container"
+            className={`flex flex-col items-center gap-2.5 rounded-3xl border-2 p-3 shadow-[0_6px_0_#1E2433] sm:gap-4 sm:p-6 ${theme.boardBg} ${theme.boardBorder}`}
+          >
+            <div className="flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
+              <Volume2 className="h-3.5 w-3.5 text-[#2E6F40]" />
               {gameState.phase === 'watching'
-                ? 'Eyes on the pads — listen closely!'
+                ? 'ശ്രദ്ധിക്കൂ 👀 — നിറങ്ങൾ ഓർത്തു വയ്ക്കൂ!'
                 : myStatus === 'eliminated'
-                  ? 'You missed — watching remaining players!'
+                  ? 'തെറ്റി! മറ്റുള്ളവരെ കാണൂ'
                   : myStatus === 'cleared'
-                    ? 'Pattern echoed cleanly! Waiting for others...'
-                    : `Tap your echo (${myProgress} / ${gameState.sequence.length})`}
+                    ? 'ശരിയാക്കി! ✅ കാത്തിരിക്കൂ...'
+                    : `നിങ്ങളുടെ ഊഴം 👆 (${myProgress}/${safeSeq.length})`}
             </div>
 
             <div
-              className={`grid w-full max-w-[440px] gap-3 ${
+              className={`grid w-full max-w-[320px] gap-2.5 sm:max-w-[440px] sm:gap-3 ${
                 gameState.settings.padCount === 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
               }`}
             >
@@ -388,9 +418,10 @@ export function PatternEchoGame(_props: GameComponentProps) {
                   <button
                     key={pad.index}
                     type="button"
+                    data-testid={`echo-pad-${pad.index}`}
                     disabled={!canTap}
                     onClick={() => void handlePadTap(pad.index)}
-                    className={`flex min-h-[112px] flex-col items-center justify-center rounded-3xl border-4 font-display transition-all sm:min-h-[126px] ${
+                    className={`flex min-h-[84px] touch-manipulation select-none flex-col items-center justify-center rounded-3xl border-4 font-display transition-all sm:min-h-[120px] ${
                       isLit
                         ? 'scale-105 border-white shadow-2xl brightness-125'
                         : 'border-black/15 shadow-md hover:brightness-105'
@@ -400,10 +431,10 @@ export function PatternEchoGame(_props: GameComponentProps) {
                       boxShadow: isLit ? `0 0 28px ${pad.glow}` : undefined,
                     }}
                   >
-                    <span className="text-lg font-black text-white drop-shadow">
+                    <span className="text-base font-black text-white drop-shadow sm:text-lg">
                       {pad.label}
                     </span>
-                    <span className="mt-1 rounded-full bg-black/20 px-2.5 py-0.5 text-[11px] font-bold text-white/95">
+                    <span className="mt-0.5 rounded-full bg-black/20 px-2 py-0.5 text-[10px] font-bold text-white/95 sm:text-[11px]">
                       Pad {pad.index + 1}
                     </span>
                   </button>
@@ -411,11 +442,12 @@ export function PatternEchoGame(_props: GameComponentProps) {
               })}
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

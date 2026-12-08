@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Check, Clock } from 'lucide-react';
+import { Check, Clock, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -8,6 +9,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   GRID_SIZE,
@@ -23,12 +25,16 @@ import { WORD_THEMES } from './wordThemes';
 export function WordSearchGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as WordSearchGameState | null | undefined;
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [dragStart, setDragStart] = useState<{ r: number; c: number } | null>(null);
   const [dragCurrent, setDragCurrent] = useState<{ r: number; c: number } | null>(null);
+  const [tapAnchor, setTapAnchor] = useState<{ r: number; c: number } | null>(null);
+  const [foundToast, setFoundToast] = useState('');
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -101,14 +107,18 @@ export function WordSearchGame(_props: GameComponentProps) {
       });
       if (res) {
         sound.playGuessCorrect();
+        if (actorId === profile.id) {
+          navigator.vibrate?.(25);
+          setFoundToast('വാക്ക് കണ്ടെത്തി! ✨');
+        }
       }
     },
-    [mutateRoomState, sound, syncScoresToRoom]
+    [mutateRoomState, profile.id, sound, syncScoresToRoom]
   );
 
   // Practice bot periodic word claims
   const unclaimedCount = gameState
-    ? gameState.words.filter((w) => w.claimedBy === null).length
+    ? (gameState.words || []).filter((w) => w.claimedBy === null).length
     : 0;
 
   useEffect(() => {
@@ -155,10 +165,10 @@ export function WordSearchGame(_props: GameComponentProps) {
   const claimedCellColorMap = useMemo(() => {
     const map = new Map<string, string>();
     if (!gameState) return map;
-    for (const wp of gameState.words) {
+    for (const wp of gameState.words || []) {
       if (!wp.claimedBy) continue;
-      const color = gameState.playerColors[wp.claimedBy] || '#2E6F40';
-      for (const cell of wp.cells) {
+      const color = (gameState.playerColors || {})[wp.claimedBy] || '#2E6F40';
+      for (const cell of wp.cells || []) {
         map.set(`${cell.r},${cell.c}`, color);
       }
     }
@@ -169,7 +179,11 @@ export function WordSearchGame(_props: GameComponentProps) {
     if (!gameState || gameState.phase !== 'playing') return;
     const cell = getCellFromClient(e.clientX, e.clientY);
     if (!cell) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events may lack capture
+    }
     setDragStart(cell);
     setDragCurrent(cell);
   };
@@ -184,12 +198,28 @@ export function WordSearchGame(_props: GameComponentProps) {
 
   const finishDrag = () => {
     if (dragStart && dragCurrent && gameState) {
-      const ray = computeRaySelection(dragStart, dragCurrent);
-      const matchedIdx = matchWordSelection(gameState, ray);
-      if (matchedIdx !== -1) {
-        void attemptClaim(matchedIdx, profile.id, profile.name);
-      } else if (ray.length >= 3) {
-        sound.playTick();
+      const sameCell = dragStart.r === dragCurrent.r && dragStart.c === dragCurrent.c;
+      if (sameCell && tapAnchor && (tapAnchor.r !== dragCurrent.r || tapAnchor.c !== dragCurrent.c)) {
+        const tapRay = computeRaySelection(tapAnchor, dragCurrent);
+        const matchedIdx = matchWordSelection(gameState, tapRay);
+        if (matchedIdx !== -1) {
+          void attemptClaim(matchedIdx, profile.id, profile.name);
+          setTapAnchor(null);
+        } else {
+          setTapAnchor(dragCurrent);
+        }
+      } else {
+        const ray = computeRaySelection(dragStart, dragCurrent);
+        const matchedIdx = matchWordSelection(gameState, ray);
+        if (matchedIdx !== -1) {
+          void attemptClaim(matchedIdx, profile.id, profile.name);
+          setTapAnchor(null);
+        } else if (sameCell) {
+          setTapAnchor(dragStart);
+        } else {
+          setTapAnchor(null);
+          if (ray.length >= 3) sound.playTick();
+        }
       }
     }
     setDragStart(null);
@@ -238,31 +268,30 @@ export function WordSearchGame(_props: GameComponentProps) {
   }
 
   const pack = WORD_THEMES[gameState.settings.theme] ?? WORD_THEMES.kerala;
-  const foundCount = gameState.words.filter((w) => w.claimedBy !== null).length;
-  const myColor = gameState.playerColors[profile.id] || '#1E3A5F';
+  const words = gameState.words || [];
+  const grid = gameState.grid || [];
+  const foundCount = words.filter((w) => w.claimedBy !== null).length;
+  const myColor = (gameState.playerColors || {})[profile.id] || '#1E3A5F';
   const liveWord = selectedCells
-    .map((cell) => gameState.grid[cell.r]?.[cell.c] ?? '')
+    .map((cell) => grid[cell.r]?.[cell.c] ?? '')
     .join('');
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
       {/* Header */}
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#E8F3EB] px-2.5 py-1 text-xs font-extrabold text-[#2E6F40]">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-extrabold text-[#2E6F40] sm:text-xs">
             {pack.label}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            {foundCount} / {gameState.words.length} Found
-          </span>
-          <span className="hidden text-xs text-[#64748B] sm:inline">
-            • {gameState.lastClaimText}
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {foundToast || `${foundCount}/${words.length} വാക്കുകൾ`}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${
               secondsLeft <= 10
                 ? 'bg-[#FCEAEA] text-[#C84B31] animate-pulse'
                 : 'bg-[#EEF4FB] text-[#1E3A5F]'
@@ -271,11 +300,27 @@ export function WordSearchGame(_props: GameComponentProps) {
             <Clock className="h-3.5 w-3.5" />
             {secondsLeft}s
           </div>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B] hover:text-[#1E3A5F]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B] hover:text-[#1E3A5F]"
             >
               Lobby
             </button>
@@ -284,16 +329,16 @@ export function WordSearchGame(_props: GameComponentProps) {
       </div>
 
       {/* Main Content */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col gap-2 lg:col-span-8">
           {/* Interactive 10x10 Grid */}
-          <div className="paper-card flex flex-col items-center gap-2.5 p-3 sm:p-4">
-            <div className="flex w-full items-center justify-between text-xs">
-              <span className="font-semibold text-[#64748B]">
-                Swipe or drag across letters to claim a word
+          <div className="paper-card flex flex-col items-center gap-1.5 p-2 sm:gap-2.5 sm:p-4">
+            <div className="flex w-full max-w-[295px] items-center justify-between text-[11px] sm:max-w-[400px] sm:text-xs">
+              <span className="truncate font-semibold text-[#64748B]">
+                വലിച്ചു നോക്കൂ · അക്ഷരം തൊടൂ!
               </span>
               <span
-                className="min-h-[22px] rounded-md px-2 py-0.5 font-mono text-xs font-extrabold text-white"
+                className="min-h-[20px] rounded-md px-2 py-0.5 font-mono text-[11px] font-extrabold text-white"
                 style={{ backgroundColor: liveWord ? myColor : 'transparent' }}
               >
                 {liveWord}
@@ -302,21 +347,23 @@ export function WordSearchGame(_props: GameComponentProps) {
 
             <div
               ref={gridRef}
+              data-testid="word-search-grid"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishDrag}
               onPointerCancel={finishDrag}
-              className="grid w-full max-w-[420px] select-none grid-cols-10 gap-1 rounded-2xl border-2 border-[#1E3A5F]/20 bg-[#FAF6EE] p-2 shadow-inner touch-none"
+              className={`grid w-full max-w-[295px] select-none grid-cols-10 gap-0.5 rounded-2xl border-2 p-1.5 shadow-inner touch-none overscroll-none sm:max-w-[400px] sm:gap-1 sm:p-2 ${theme.boardBg} ${theme.boardBorder}`}
             >
-              {gameState.grid.map((row, r) =>
-                row.map((letter, c) => {
+              {grid.map((row, r) =>
+                (row || []).map((letter, c) => {
                   const key = `${r},${c}`;
-                  const isSelected = selectedKeys.has(key);
+                  const isSelected =
+                    selectedKeys.has(key) || (tapAnchor?.r === r && tapAnchor?.c === c);
                   const claimedColor = claimedCellColorMap.get(key);
                   return (
                     <div
                       key={key}
-                      className="flex aspect-square items-center justify-center rounded-lg border text-sm font-extrabold transition-transform sm:text-base"
+                      className="flex aspect-square items-center justify-center rounded-md border text-[11px] font-extrabold transition-transform sm:rounded-lg sm:text-base"
                       style={{
                         backgroundColor: isSelected
                           ? myColor
@@ -342,27 +389,20 @@ export function WordSearchGame(_props: GameComponentProps) {
                 })
               )}
             </div>
-
-            <p className="text-center text-xs font-semibold text-[#64748B] sm:hidden">
-              {gameState.lastClaimText}
-            </p>
           </div>
 
           {/* Shared Word Bank */}
-          <div className="paper-card p-3 sm:p-4">
-            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#64748B]">
-              Hidden Words ({foundCount}/{gameState.words.length})
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {gameState.words.map((wp) => {
+          <div data-testid="word-bank" className="paper-card p-2 sm:p-4">
+            <div className="flex flex-wrap gap-1 sm:gap-2">
+              {words.map((wp) => {
                 const claimer = wp.claimedBy ? playerMap[wp.claimedBy] : null;
                 const color = wp.claimedBy
-                  ? gameState.playerColors[wp.claimedBy] || '#2E6F40'
+                  ? (gameState.playerColors || {})[wp.claimedBy] || '#2E6F40'
                   : undefined;
                 return (
                   <div
                     key={wp.word}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-extrabold transition sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-xs ${
                       claimer
                         ? 'border-transparent line-through opacity-80'
                         : 'border-[#E2DCD0] bg-white text-[#1E3A5F]'
@@ -377,10 +417,10 @@ export function WordSearchGame(_props: GameComponentProps) {
                         : undefined
                     }
                   >
-                    {claimer && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    {claimer && <Check className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />}
                     <span>{wp.word}</span>
                     {claimer && (
-                      <span className="ml-0.5 text-[10px] font-bold no-underline opacity-85">
+                      <span className="ml-0.5 text-[9px] font-bold no-underline opacity-85 sm:text-[10px]">
                         ({claimer.name.split(' ')[0]})
                       </span>
                     )}
@@ -389,12 +429,13 @@ export function WordSearchGame(_props: GameComponentProps) {
               })}
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
         {/* Sidebar */}
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>
