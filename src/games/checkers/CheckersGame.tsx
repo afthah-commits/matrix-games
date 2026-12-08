@@ -1,10 +1,12 @@
 import confetti from 'canvas-confetti';
-import { Crown, Eye, RotateCcw, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Eye, MessageSquare, RotateCcw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
@@ -15,6 +17,7 @@ import {
   applyCheckerMove,
   createInitialCheckersState,
   getLegalCheckerMoves,
+  normalizeCheckersBoard,
   pickCheckersBotMove,
 } from './engine';
 import type { CheckerSquare, CheckersGameState } from './types';
@@ -22,9 +25,11 @@ import type { CheckerSquare, CheckersGameState } from './types';
 export function CheckersGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as CheckersGameState | null | undefined;
   const [selectedSq, setSelectedSq] = useState<CheckerSquare | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -81,6 +86,8 @@ export function CheckersGame(_props: GameComponentProps) {
 
       if (res) {
         sound.playDiscDrop();
+        const isJumpOrCrown = Math.abs(to.r - from.r) >= 2 || Boolean(res.gameState?.chainSquare);
+        navigator.vibrate?.(isJumpOrCrown ? 35 : 14);
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -171,13 +178,17 @@ export function CheckersGame(_props: GameComponentProps) {
   const isMyTurn = gameState.phase === 'playing' && myColor === gameState.turn;
   const flipped = myColor === 'green';
 
+  const board = normalizeCheckersBoard(gameState.board);
+
   let redCount = 0;
   let greenCount = 0;
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const pc = gameState.board[r][c];
-      if (pc?.color === 'red') redCount++;
-      else if (pc?.color === 'green') greenCount++;
+  if (board.length === 8) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const pc = board[r][c];
+        if (pc?.color === 'red') redCount++;
+        else if (pc?.color === 'green') greenCount++;
+      }
     }
   }
 
@@ -195,7 +206,7 @@ export function CheckersGame(_props: GameComponentProps) {
 
     if (gameState.chainSquare) return;
 
-    const pc = gameState.board[r][c];
+    const pc = board[r][c];
     if (pc && pc.color === myColor && movableSources.has(`${r},${c}`)) {
       sound.playPop();
       setSelectedSq((prev) =>
@@ -216,7 +227,7 @@ export function CheckersGame(_props: GameComponentProps) {
     const active = gameState.phase === 'playing' && gameState.turn === color;
     return (
       <div
-        className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 transition ${
+        className={`flex items-center justify-between gap-1.5 rounded-xl border-2 px-2 py-1 transition sm:rounded-2xl sm:px-3 sm:py-2 ${
           active
             ? color === 'red'
               ? 'border-[#C84B31] bg-[#FCEAEA]/70 shadow-sm'
@@ -224,79 +235,125 @@ export function CheckersGame(_props: GameComponentProps) {
             : 'border-[#E2DCD0] bg-white'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base ${av.bgClass}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm sm:h-9 sm:w-9 sm:rounded-xl sm:text-base ${av.bgClass}`}
           >
             {av.emoji}
           </div>
           <div className="min-w-0">
-            <div className="truncate text-xs font-extrabold text-[#1E3A5F]">
-              {pl?.name ?? (color === 'red' ? 'Red' : 'Green')}{' '}
-              {pl?.id === profile.id ? '(You)' : ''}
+            <div className="truncate text-[11px] font-extrabold text-[#1E3A5F] sm:text-xs">
+              {pl?.name ?? (color === 'red' ? 'Red' : 'Green')}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#64748B]">
+            <div className="flex items-center gap-1 text-[10px] font-bold text-[#64748B]">
               <span
-                className="inline-block h-2.5 w-2.5 rounded-full"
+                className="inline-block h-2 w-2 rounded-full"
                 style={{
                   backgroundColor: color === 'red' ? '#C84B31' : '#2E6F40',
                 }}
               />
-              <span>{color === 'red' ? 'Laterite Red' : 'Banana Green'}</span>
+              <span>{color === 'red' ? 'ചുവപ്പ്' : 'പച്ച'}</span>
             </div>
           </div>
         </div>
-        <span className="rounded-xl bg-[#FAF6EE] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
-          {count} left
+        <span className="shrink-0 rounded-lg bg-[#FAF6EE] px-2 py-0.5 text-[11px] font-extrabold text-[#1E3A5F]">
+          {count}
         </span>
       </div>
     );
   };
 
-  return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
-            {gameState.settings.mandatoryCapture ? 'Forced Jumps' : 'Casual Jumps'}
-          </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            {gameState.lastAction}
-          </span>
-        </div>
+  const darkSqClass =
+    themeId === 'leaf'
+      ? 'bg-[#2E6F40]'
+      : themeId === 'neon'
+        ? 'bg-[#0F172A]'
+        : 'bg-[#8D6242]';
+  const lightSqClass =
+    themeId === 'leaf'
+      ? 'bg-[#ECFDF5]'
+      : themeId === 'neon'
+        ? 'bg-[#334155]'
+        : 'bg-[#F5ECD7]';
 
-        <div className="flex items-center gap-2">
-          {!myColor && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2.5 py-1 text-[11px] font-bold text-[#9B6B0D]">
-              <Eye className="h-3.5 w-3.5" /> Spectator
-            </span>
-          )}
+  return (
+    <div className="space-y-2 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B] hover:text-[#1E3A5F]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
+              <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           )}
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              ചെക്കേഴ്സ് &bull; {gameState.settings.mandatoryCapture ? 'നിർബന്ധ ചാട്ടം' : 'സാധാരണ'}
+            </p>
+            <p className="truncate text-[11px] font-semibold text-[#2E6F40]">
+              {gameState.chainSquare ? 'ചാടണം! 🎯 (Double Jump!) ' : ''}
+              {gameState.lastAction}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          {!myColor && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2 py-0.5 text-[10px] font-bold text-[#9B6B0D]">
+              <Eye className="h-3 w-3" /> കാഴ്ച
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-2.5 lg:col-span-8">
-          <div className="grid grid-cols-2 gap-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
             {renderPlayerCard(redPlayer, 'red', redCount)}
             {renderPlayerCard(greenPlayer, 'green', greenCount)}
           </div>
 
           {/* 8x8 Checkerboard */}
-          <div className="paper-card flex flex-col items-center p-2.5 sm:p-4">
-            <div className="grid w-full max-w-[430px] grid-cols-8 overflow-hidden rounded-xl border-4 border-[#6B4423] shadow-lg">
+          <div className="flex flex-col items-center">
+            <div
+              data-testid="checkers-board"
+              data-board-theme={themeId}
+              className={`grid w-full max-w-[292px] grid-cols-8 overflow-hidden rounded-2xl border-4 shadow-lg sm:max-w-[430px] ${
+                themeId === 'neon'
+                  ? 'border-[#22D3EE]'
+                  : themeId === 'leaf'
+                    ? 'border-[#166534]'
+                    : 'border-[#6B4423]'
+              }`}
+            >
               {rowIndices.map((r) =>
                 colIndices.map((c) => {
                   const isDark = (r + c) % 2 === 1;
-                  const pc = gameState.board[r][c];
+                  const pc = board[r][c];
                   const key = `${r},${c}`;
                   const isSelected =
                     activeSelection?.r === r && activeSelection?.c === c;
@@ -307,13 +364,15 @@ export function CheckersGame(_props: GameComponentProps) {
                     <button
                       key={key}
                       type="button"
+                      data-checker-square={`${r}-${c}`}
+                      data-checker-dest={isDest ? 'true' : 'false'}
                       onClick={() => handleSquareTap(r, c)}
-                      className={`relative flex aspect-square items-center justify-center transition ${
+                      className={`relative flex aspect-square items-center justify-center transition touch-manipulation ${
                         isSelected
                           ? 'bg-[#D99B26]/75'
                           : isDark
-                            ? 'bg-[#8D6242]'
-                            : 'bg-[#F5ECD7]'
+                            ? darkSqClass
+                            : lightSqClass
                       }`}
                     >
                       {pc && (
@@ -329,13 +388,13 @@ export function CheckersGame(_props: GameComponentProps) {
                           }}
                         >
                           {pc.isKing && (
-                            <Crown className="h-4 w-4 text-[#FDE047] drop-shadow" />
+                            <Crown className="h-3.5 w-3.5 text-[#FDE047] drop-shadow sm:h-4 sm:w-4" />
                           )}
                         </div>
                       )}
 
                       {isDest && (
-                        <span className="pointer-events-none absolute h-4 w-4 rounded-full bg-[#FDE047] ring-2 ring-[#1E2433]/40 shadow" />
+                        <span className="pointer-events-none absolute h-4 w-4 rounded-full bg-[#2E6F40] ring-2 ring-[#FDE047] shadow" />
                       )}
                     </button>
                   );
@@ -384,13 +443,13 @@ export function CheckersGame(_props: GameComponentProps) {
               )}
             </div>
           )}
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <aside className={`${showDrawer ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
-        </div>
+        </aside>
       </div>
     </div>
   );

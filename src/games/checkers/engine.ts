@@ -8,6 +8,13 @@ import type {
   CheckersSettings,
 } from './types';
 
+export function normalizeCheckersBoard(raw: unknown): CheckerBoard {
+  return Array.from({ length: 8 }, (_, r) => {
+    const row = (raw as Record<number, Record<number, CheckerBoard[number][number]>> | undefined)?.[r];
+    return Array.from({ length: 8 }, (__, c) => row?.[c] ?? null);
+  });
+}
+
 export function buildInitialCheckersBoard(): CheckerBoard {
   const board: CheckerBoard = Array.from({ length: 8 }, () =>
     Array.from({ length: 8 }, () => null)
@@ -107,10 +114,11 @@ export function getCaptureMovesForSquare(
 
 export function getLegalCheckerMoves(state: CheckersGameState): CheckerMove[] {
   if (state.phase !== 'playing') return [];
+  const board = normalizeCheckersBoard(state.board);
 
   if (state.chainSquare) {
     return getCaptureMovesForSquare(
-      state.board,
+      board,
       state.chainSquare.r,
       state.chainSquare.c
     );
@@ -121,16 +129,16 @@ export function getLegalCheckerMoves(state: CheckersGameState): CheckerMove[] {
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
-      const pc = state.board[r][c];
+      const pc = board[r][c];
       if (!pc || pc.color !== state.turn) continue;
 
-      captures.push(...getCaptureMovesForSquare(state.board, r, c));
+      captures.push(...getCaptureMovesForSquare(board, r, c));
 
       const dirs = getMoveDirs(pc.color, pc.isKing);
       for (const [dr, dc] of dirs) {
         const nr = r + dr;
         const nc = c + dc;
-        if (inBounds(nr, nc) && !state.board[nr][nc]) {
+        if (inBounds(nr, nc) && !board[nr][nc]) {
           steps.push({
             from: { r, c },
             to: { r: nr, c: nc },
@@ -169,7 +177,8 @@ export function applyCheckerMove(
   );
   if (!move) return null;
 
-  const nextBoard = state.board.map((row) =>
+  const board = normalizeCheckersBoard(state.board);
+  const nextBoard = board.map((row) =>
     row.map((cell) => (cell ? { ...cell } : null))
   );
   const moving = nextBoard[move.from.r][move.from.c]!;
@@ -247,6 +256,7 @@ export function applyCheckerMove(
 }
 
 export function pickCheckersBotMove(state: CheckersGameState): CheckerMove | null {
+  const board = normalizeCheckersBoard(state.board);
   const legal = getLegalCheckerMoves(state);
   if (legal.length === 0) return null;
 
@@ -256,7 +266,7 @@ export function pickCheckersBotMove(state: CheckersGameState): CheckerMove | nul
   for (const mv of legal) {
     let score = 0;
     if (mv.captured) score += 100;
-    const pc = state.board[mv.from.r][mv.from.c];
+    const pc = board[mv.from.r][mv.from.c];
     if (pc && !pc.isKing) {
       if ((pc.color === 'red' && mv.to.r === 0) || (pc.color === 'green' && mv.to.r === 7)) {
         score += 80;

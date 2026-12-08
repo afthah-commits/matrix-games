@@ -1,11 +1,12 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowRight, Crown, Eye, RotateCcw, Shield, Timer, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Crown, Eye, MessageSquare, RotateCcw, Shield, Timer, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
@@ -22,9 +23,11 @@ import type { Connect4GameState } from './types';
 export function Connect4Game(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as Connect4GameState | null | undefined;
   const [secondsLeft, setSecondsLeft] = useState(15);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastRoundCelebratedRef = useRef<number>(0);
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export function Connect4Game(_props: GameComponentProps) {
     ) {
       lastRoundCelebratedRef.current = gameState.roundNumber;
       sound.playFanfare();
+      navigator.vibrate?.([40, 25, 60]);
       confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
     }
   }, [gameState, sound]);
@@ -72,6 +76,7 @@ export function Connect4Game(_props: GameComponentProps) {
 
       if (res) {
         sound.playDiscDrop();
+        navigator.vibrate?.(res.gameState?.winningCells?.length ? 35 : 14);
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -89,7 +94,7 @@ export function Connect4Game(_props: GameComponentProps) {
         gameState.currentTurn === 0 ? 1 : 2
       );
       if (col !== null) handleDrop(col, turnId);
-    }, getBotThinkDelayMs(gameState.currentTurn));
+    }, 1050 + (gameState.currentTurn % 2) * 350);
 
     return () => clearTimeout(t);
   }, [gameState, handleDrop, isHost, room]);
@@ -190,71 +195,93 @@ export function Connect4Game(_props: GameComponentProps) {
   const isMyTurn = gameState.phase === 'playing' && activeId === profile.id;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Connect 4 (Round {gameState.roundNumber}/{gameState.settings.bestOf})
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              കണക്ട് ഫോർ &bull; R{gameState.roundNumber}/{gameState.settings.bestOf}
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
+            <p className="truncate text-[11px] font-semibold text-[#1E2433]/65">
               🔴 {p1?.name} ({gameState.p1Wins}) vs 🟡 {p2?.name} ({gameState.p2Wins})
             </p>
           </div>
         </div>
 
-        {gameState.phase === 'playing' && gameState.settings.turnSeconds > 0 ? (
-          <span
-            className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
-              secondsLeft <= 5
-                ? 'animate-pulse bg-[#D95D39] text-white'
-                : 'bg-[#E7F0FA] text-[#1D4E89]'
+        <div className="flex items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          {gameState.phase === 'playing' && gameState.settings.turnSeconds > 0 ? (
+            <span
+              className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2 font-display text-xs font-bold sm:h-10 sm:px-3 sm:text-sm ${
+                secondsLeft <= 5
+                  ? 'animate-pulse bg-[#D95D39] text-white'
+                  : 'bg-[#E7F0FA] text-[#1D4E89]'
+              }`}
+            >
+              <Timer className="h-3.5 w-3.5" />
+              {secondsLeft}s
+            </span>
+          ) : (
+            <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+              <Shield className="h-3.5 w-3.5" />
+              {room.code}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
             }`}
           >
-            <Timer className="h-4 w-4" />
-            {secondsLeft}s
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
-            {room.code}
-          </span>
-        )}
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {spectatorIds.length > 0 ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-4 py-2 text-xs font-semibold text-[#1D4E89]">
-          <Eye className="h-4 w-4 shrink-0" />
-          <span>
-            Spectators ({spectatorIds.length}):{' '}
+        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-3 py-1.5 text-[11px] font-semibold text-[#1D4E89]">
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            കാഴ്ചക്കാർ ({spectatorIds.length}):{' '}
             {spectatorIds.map((id) => room.players[id]?.name).filter(Boolean).join(', ')}
           </span>
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2 sm:space-y-3.5">
           {gameState.phase === 'playing' ? (
             <div
-              className={`rounded-2xl border-2 px-4 py-2.5 text-center text-sm font-bold ${
+              className={`rounded-xl border-2 px-3 py-1.5 text-center text-xs font-bold sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm ${
                 isMyTurn
                   ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#2E6F40]'
                   : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]'
               }`}
             >
               {isMyTurn
-                ? `Your Turn (${gameState.currentTurn === 0 ? '🔴 Red' : '🟡 Gold'}) — Tap a column!`
-                : `⏳ ${room.players[activeId]?.name}'s turn to drop...`}
+                ? `നിങ്ങളുടെ ഊഴം (${gameState.currentTurn === 0 ? '🔴 ചുവപ്പ്' : '🟡 സ്വർണം'}) — ഒരു കോളം തൊടൂ!`
+                : `⏳ ${room.players[activeId]?.name} ഇടുന്നു...`}
             </div>
           ) : null}
 
@@ -264,6 +291,7 @@ export function Connect4Game(_props: GameComponentProps) {
             lastDropIndex={gameState.lastDropIndex}
             isMyTurn={isMyTurn}
             activeColor={gameState.currentTurn === 0 ? 1 : 2}
+            themeId={themeId}
             onDropColumn={(col) => handleDrop(col)}
           />
 
@@ -328,7 +356,7 @@ export function Connect4Game(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

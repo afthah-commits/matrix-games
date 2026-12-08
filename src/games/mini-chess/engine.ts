@@ -11,6 +11,16 @@ import type {
   ChessVariant,
 } from './types';
 
+export function normalizeChessBoard(
+  raw: unknown,
+  size: 6 | 8
+): ChessBoard {
+  return Array.from({ length: size }, (_, r) => {
+    const row = (raw as Record<number, Record<number, ChessBoard[number][number]>> | undefined)?.[r];
+    return Array.from({ length: size }, (__, c) => row?.[c] ?? null);
+  });
+}
+
 function emptyBoard(size: number): ChessBoard {
   return Array.from({ length: size }, () =>
     Array.from({ length: size }, () => null)
@@ -432,15 +442,22 @@ function applyRawMove(
 }
 
 export function getLegalChessMoves(
-  board: ChessBoard,
+  rawBoard: ChessBoard,
   size: 6 | 8,
   color: ChessColor,
   castling: ChessCastlingRights,
   enPassantTarget: ChessSquare | null
 ): ChessMove[] {
-  const pseudo = generatePseudoMoves(board, size, color, castling, enPassantTarget);
+  const board = normalizeChessBoard(rawBoard, size);
+  const safeCastling = castling ?? {
+    wK: false,
+    wQ: false,
+    bK: false,
+    bQ: false,
+  };
+  const pseudo = generatePseudoMoves(board, size, color, safeCastling, enPassantTarget ?? null);
   return pseudo.filter((mv) => {
-    const { nextBoard } = applyRawMove(board, size, mv, castling);
+    const { nextBoard } = applyRawMove(board, size, mv, safeCastling);
     return !isKingInCheck(nextBoard, size, color);
   });
 }
@@ -456,16 +473,18 @@ export function applyChessMove(
   const expectedId = state.turn === 'w' ? state.rotationOrder[0] : state.rotationOrder[1];
   if (playerId !== expectedId) return null;
 
+  const board = normalizeChessBoard(state.board, state.boardSize);
   const elapsed = Math.max(0, now - state.turnStartedAt);
-  const nextClocks = { ...state.clocksMs };
+  const nextClocks = { ...(state.clocksMs ?? { w: 180_000, b: 180_000 }) };
   nextClocks[state.turn] = Math.max(0, nextClocks[state.turn] - elapsed);
 
   if (nextClocks[state.turn] <= 0) {
     const oppId = state.turn === 'w' ? state.rotationOrder[1] : state.rotationOrder[0];
-    const nextScores = { ...state.matchScores };
+    const nextScores = { ...(state.matchScores ?? {}) };
     nextScores[oppId] = (nextScores[oppId] ?? 0) + 1;
     return {
       ...state,
+      board,
       phase: 'finished',
       clocksMs: nextClocks,
       winnerId: oppId,
@@ -476,7 +495,7 @@ export function applyChessMove(
   }
 
   const legal = getLegalChessMoves(
-    state.board,
+    board,
     state.boardSize,
     state.turn,
     state.castling,
@@ -492,15 +511,15 @@ export function applyChessMove(
   if (!matched) return null;
 
   const { nextBoard, nextCastling, nextEnPassant, capturedType } = applyRawMove(
-    state.board,
+    board,
     state.boardSize,
     matched,
     state.castling
   );
 
   const nextCaptured = {
-    w: [...state.captured.w],
-    b: [...state.captured.b],
+    w: [...(state.captured?.w ?? [])],
+    b: [...(state.captured?.b ?? [])],
   };
   if (capturedType) {
     nextCaptured[state.turn].push(capturedType);
@@ -610,9 +629,10 @@ function evaluateBoard(board: ChessBoard, size: 6 | 8, perspective: ChessColor):
 }
 
 export function pickChessBotMove(state: ChessGameState): ChessMove | null {
+  const board = normalizeChessBoard(state.board, state.boardSize);
   const botColor = state.turn;
   const moves = getLegalChessMoves(
-    state.board,
+    board,
     state.boardSize,
     botColor,
     state.castling,
@@ -626,7 +646,7 @@ export function pickChessBotMove(state: ChessGameState): ChessMove | null {
 
   for (const mv of moves) {
     const { nextBoard, nextCastling, nextEnPassant } = applyRawMove(
-      state.board,
+      board,
       state.boardSize,
       mv,
       state.castling

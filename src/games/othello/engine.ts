@@ -18,6 +18,13 @@ const DIRS: Array<[number, number]> = [
   [1, 1],
 ];
 
+export function normalizeOthelloBoard(raw: unknown): OthelloBoard {
+  return Array.from({ length: 8 }, (_, r) => {
+    const row = (raw as Record<number, Record<number, OthelloDisc | null>> | undefined)?.[r];
+    return Array.from({ length: 8 }, (__, c) => row?.[c] ?? null);
+  });
+}
+
 export function buildInitialOthelloBoard(): OthelloBoard {
   const board: OthelloBoard = Array.from({ length: 8 }, () =>
     Array.from({ length: 8 }, () => null)
@@ -61,7 +68,8 @@ export function createInitialOthelloState(
   };
 }
 
-export function countDiscs(board: OthelloBoard): { green: number; red: number } {
+export function countDiscs(rawBoard: OthelloBoard): { green: number; red: number } {
+  const board = normalizeOthelloBoard(rawBoard);
   let green = 0;
   let red = 0;
   for (let r = 0; r < 8; r++) {
@@ -74,11 +82,12 @@ export function countDiscs(board: OthelloBoard): { green: number; red: number } 
 }
 
 export function getFlipsForSquare(
-  board: OthelloBoard,
+  rawBoard: OthelloBoard,
   r: number,
   c: number,
   color: OthelloDisc
 ): Array<{ r: number; c: number }> {
+  const board = normalizeOthelloBoard(rawBoard);
   if (board[r][c] !== null) return [];
   const opp: OthelloDisc = color === 'green' ? 'red' : 'green';
   const allFlips: Array<{ r: number; c: number }> = [];
@@ -135,10 +144,11 @@ export function applyOthelloMove(
     state.turn === 'green' ? state.rotationOrder[0] : state.rotationOrder[1];
   if (playerId !== expectedId) return null;
 
-  const flips = getFlipsForSquare(state.board, r, c, state.turn);
+  const board = normalizeOthelloBoard(state.board);
+  const flips = getFlipsForSquare(board, r, c, state.turn);
   if (flips.length === 0) return null;
 
-  const nextBoard = state.board.map((row) => [...row]);
+  const nextBoard = board.map((row) => [...row]);
   nextBoard[r][c] = state.turn;
   for (const cell of flips) {
     nextBoard[cell.r][cell.c] = state.turn;
@@ -225,7 +235,8 @@ function isNearEmptyCorner(board: OthelloBoard, r: number, c: number): boolean {
 export function pickOthelloBotMove(
   state: OthelloGameState
 ): OthelloValidMove | null {
-  const moves = getValidOthelloMoves(state.board, state.turn);
+  const board = normalizeOthelloBoard(state.board);
+  const moves = getValidOthelloMoves(board, state.turn);
   if (moves.length === 0) return null;
 
   let bestScore = -Infinity;
@@ -234,7 +245,7 @@ export function pickOthelloBotMove(
   for (const mv of moves) {
     let score = mv.flips.length * 2;
     if (isCorner(mv.r, mv.c)) score += 120;
-    else if (isNearEmptyCorner(state.board, mv.r, mv.c)) score -= 35;
+    else if (isNearEmptyCorner(board, mv.r, mv.c)) score -= 35;
     else if (mv.r === 0 || mv.r === 7 || mv.c === 0 || mv.c === 7) score += 16;
 
     if (score > bestScore) {

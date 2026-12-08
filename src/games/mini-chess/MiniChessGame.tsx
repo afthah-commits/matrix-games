@@ -1,10 +1,12 @@
 import confetti from 'canvas-confetti';
-import { Clock, Crown, Eye, Flag, RotateCcw, Users } from 'lucide-react';
+import { ArrowLeft, Clock, Crown, Eye, Flag, MessageSquare, RotateCcw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
@@ -15,6 +17,7 @@ import {
   applyChessMove,
   createInitialChessState,
   getLegalChessMoves,
+  normalizeChessBoard,
   pickChessBotMove,
 } from './engine';
 import type { ChessGameState, ChessPiece, ChessPieceType, ChessSquare } from './types';
@@ -71,10 +74,12 @@ function PieceBadge({ piece, size }: { piece: ChessPiece; size: 6 | 8 }) {
 export function MiniChessGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as ChessGameState | null | undefined;
   const [selectedSq, setSelectedSq] = useState<ChessSquare | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -175,6 +180,11 @@ export function MiniChessGame(_props: GameComponentProps) {
 
       if (res) {
         sound.playDiscDrop();
+        const gsAfter = res.gameState;
+        const hadCapOrCheck =
+          Boolean(gsAfter?.inCheck) ||
+          (gsAfter?.lastAction || '').toLowerCase().includes('captures');
+        navigator.vibrate?.(hadCapOrCheck ? 35 : 14);
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -199,16 +209,24 @@ export function MiniChessGame(_props: GameComponentProps) {
     return () => window.clearTimeout(timer);
   }, [isHost, phase, turn, activePlayer, gameState, submitMove]);
 
+  const board = useMemo(
+    () =>
+      gameState
+        ? normalizeChessBoard(gameState.board, gameState.boardSize)
+        : [],
+    [gameState]
+  );
+
   const legalMoves = useMemo(() => {
     if (!gameState || gameState.phase !== 'playing') return [];
     return getLegalChessMoves(
-      gameState.board,
+      board,
       gameState.boardSize,
       gameState.turn,
       gameState.castling,
       gameState.enPassantTarget
     );
-  }, [gameState]);
+  }, [board, gameState]);
 
   const legalDestinations = useMemo(() => {
     if (!selectedSq) return new Set<string>();
@@ -318,7 +336,7 @@ export function MiniChessGame(_props: GameComponentProps) {
 
   const handleSquareTap = (r: number, c: number) => {
     if (!isMyTurn) return;
-    const clickedPiece = gameState.board[r][c];
+    const clickedPiece = board[r][c];
 
     if (selectedSq && legalDestinations.has(`${r},${c}`)) {
       void submitMove(selectedSq, { r, c });
@@ -345,18 +363,18 @@ export function MiniChessGame(_props: GameComponentProps) {
   ) => {
     const av = getAvatarMeta(pl?.avatar || 'chaya');
     const active = gameState.phase === 'playing' && gameState.turn === color;
-    const capPieces = gameState.captured[color];
+    const capPieces = gameState.captured?.[color] ?? [];
     return (
       <div
-        className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 transition ${
+        className={`flex items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-1 transition sm:rounded-2xl sm:px-3 sm:py-2 ${
           active
             ? 'border-[#2E6F40] bg-[#E8F3EB] shadow-sm'
             : 'border-[#E2DCD0] bg-white'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base ${av.bgClass}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm sm:h-9 sm:w-9 sm:rounded-xl sm:text-base ${av.bgClass}`}
           >
             {av.emoji}
           </div>
@@ -366,27 +384,27 @@ export function MiniChessGame(_props: GameComponentProps) {
                 {pl?.name ?? (color === 'w' ? 'White' : 'Black')}
               </span>
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                className={`rounded px-1 py-0.5 text-[9px] font-bold sm:px-1.5 sm:text-[10px] ${
                   color === 'w'
                     ? 'border border-[#CBD5E1] bg-[#FFFDF8] text-[#1E3A5F]'
                     : 'bg-[#1E2433] text-white'
                 }`}
               >
-                {color === 'w' ? 'White' : 'Black'}
+                {color === 'w' ? 'വെള്ള' : 'കറുപ്പ്'}
               </span>
-            </div>
-            <div className="min-h-[16px] text-xs text-[#64748B]">
-              {capPieces.length > 0
-                ? capPieces
+              {capPieces.length > 0 ? (
+                <span className="truncate text-[11px] text-[#64748B]">
+                  {capPieces
                     .map((t) => (color === 'w' ? BLACK_GLYPHS[t] : WHITE_GLYPHS[t]))
-                    .join(' ')
-                : 'No captures'}
+                    .join('')}
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
 
         <div
-          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-sm font-extrabold ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold sm:rounded-xl sm:px-2.5 sm:py-1.5 sm:text-sm ${
             active
               ? clockMs < 20_000
                 ? 'bg-[#C84B31] text-white animate-pulse'
@@ -394,62 +412,107 @@ export function MiniChessGame(_props: GameComponentProps) {
               : 'bg-[#F1ECE1] text-[#475569]'
           }`}
         >
-          <Clock className="h-3.5 w-3.5" />
+          <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           {formatClock(clockMs)}
         </div>
       </div>
     );
   };
 
+  const lightSqClass =
+    themeId === 'leaf'
+      ? 'bg-[#ECFDF5]'
+      : themeId === 'neon'
+        ? 'bg-[#334155]'
+        : 'bg-[#F5ECD7]';
+  const darkSqClass =
+    themeId === 'leaf'
+      ? 'bg-[#2E6F40]'
+      : themeId === 'neon'
+        ? 'bg-[#0F172A]'
+        : 'bg-[#9E6F4B]';
+
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
+    <div className="space-y-2 sm:space-y-3">
       {/* Status Header */}
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
-            {gameState.boardSize === 6 ? '6×6 Blitz' : '8×8 Standard'}
-          </span>
-          <span className="text-xs font-bold text-[#475569]">
-            {gameState.lastAction}
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {isHost && (
+            <button
+              type="button"
+              onClick={handleBackToLobby}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Lobby
+            </button>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              മിനി ചെസ്സ് ({gameState.boardSize}×{gameState.boardSize})
+            </p>
+            <p className="truncate text-[11px] font-semibold text-[#2E6F40]">
+              {gameState.inCheck ? 'ചെക്ക്! ⚠️ ' : ''}
+              {gameState.lastAction}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
           {!myColor && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2.5 py-1 text-[11px] font-bold text-[#9B6B0D]">
-              <Eye className="h-3.5 w-3.5" /> Spectator
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2 py-0.5 text-[10px] font-bold text-[#9B6B0D]">
+              <Eye className="h-3 w-3" /> കാഴ്ച
             </span>
           )}
           {myColor && gameState.phase === 'playing' && (
             <button
               type="button"
               onClick={handleResign}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#C84B31] hover:bg-[#FCEAEA]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-[11px] font-bold text-[#C84B31] hover:bg-[#FCEAEA]"
             >
-              <Flag className="h-3.5 w-3.5" /> Resign
+              <Flag className="h-3 w-3" /> പിന്മാറാം
             </button>
           )}
-          {isHost && (
-            <button
-              type="button"
-              onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B] hover:text-[#1E3A5F]"
-            >
-              Lobby
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-2.5 lg:col-span-8">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="flex min-w-0 flex-col gap-2">
           {renderPlayerBar(topPlayer, topColor, topClock)}
 
           {/* Chessboard */}
-          <div className="paper-card flex flex-col items-center p-2.5 sm:p-4">
+          <div className="flex flex-col items-center">
             <div
-              className="grid w-full max-w-[430px] overflow-hidden rounded-xl border-4 border-[#6B4423] shadow-lg"
+              data-testid="mini-chess-board"
+              data-board-theme={themeId}
+              className={`grid w-full max-w-[292px] overflow-hidden rounded-2xl border-4 shadow-lg sm:max-w-[430px] ${
+                themeId === 'neon'
+                  ? 'border-[#22D3EE]'
+                  : themeId === 'leaf'
+                    ? 'border-[#166534]'
+                    : 'border-[#6B4423]'
+              }`}
               style={{
                 gridTemplateColumns: `repeat(${gameState.boardSize}, minmax(0, 1fr))`,
               }}
@@ -457,7 +520,7 @@ export function MiniChessGame(_props: GameComponentProps) {
               {rowIndices.map((r) =>
                 colIndices.map((c) => {
                   const isLight = (r + c) % 2 === 0;
-                  const pc = gameState.board[r][c];
+                  const pc = board[r][c];
                   const isSelected = selectedSq?.r === r && selectedSq?.c === c;
                   const isLegalDest = legalDestinations.has(`${r},${c}`);
                   const isLast =
@@ -472,8 +535,10 @@ export function MiniChessGame(_props: GameComponentProps) {
                     <button
                       key={`${r}-${c}`}
                       type="button"
+                      data-chess-square={`${r}-${c}`}
+                      data-legal-dest={isLegalDest ? 'true' : 'false'}
                       onClick={() => handleSquareTap(r, c)}
-                      className={`relative flex aspect-square items-center justify-center transition ${
+                      className={`relative flex aspect-square items-center justify-center transition touch-manipulation ${
                         isCheckedKing
                           ? 'bg-[#E11D48]/70'
                           : isSelected
@@ -483,8 +548,8 @@ export function MiniChessGame(_props: GameComponentProps) {
                                 ? 'bg-[#F3E5AB]'
                                 : 'bg-[#B98B52]'
                               : isLight
-                                ? 'bg-[#F5ECD7]'
-                                : 'bg-[#9E6F4B]'
+                                ? lightSqClass
+                                : darkSqClass
                       }`}
                     >
                       {pc && <PieceBadge piece={pc} size={gameState.boardSize} />}
@@ -552,13 +617,13 @@ export function MiniChessGame(_props: GameComponentProps) {
               )}
             </div>
           )}
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <aside className={`${showDrawer ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
-        </div>
+        </aside>
       </div>
     </div>
   );
