@@ -265,6 +265,17 @@ function findSafeCueSpot(balls: PoolBall[]): { x: number; y: number } {
   return candidates[0];
 }
 
+export function normalizePoolBalls(raw: PoolBall[] | undefined): PoolBall[] {
+  return (raw || []).filter(Boolean).map((b) => ({
+    num: b.num ?? 0,
+    x: b.x ?? TABLE_W / 2,
+    y: b.y ?? TABLE_H / 2,
+    vx: b.vx ?? 0,
+    vy: b.vy ?? 0,
+    pocketed: Boolean(b.pocketed),
+  }));
+}
+
 export function resolvePoolShotOutcome(
   state: PoolGameState,
   settledBalls: PoolBall[],
@@ -272,13 +283,15 @@ export function resolvePoolShotOutcome(
   firstHit: number | null,
   playerNames: Record<string, string>
 ): PoolGameState {
-  const [p0, p1] = state.rotationOrder;
+  const rotationOrder = state.rotationOrder || [];
+  const [p0 = '', p1 = ''] = rotationOrder;
   const shooterId = state.currentTurnIdx === 0 ? p0 : p1;
   const oppId = state.currentTurnIdx === 0 ? p1 : p0;
   const shooterName = playerNames[shooterId] ?? 'Player';
   const oppName = playerNames[oppId] ?? 'Opponent';
 
-  const balls = settledBalls.map((b) => ({ ...b, vx: 0, vy: 0 }));
+  const priorBalls = normalizePoolBalls(state.balls);
+  const balls = normalizePoolBalls(settledBalls).map((b) => ({ ...b, vx: 0, vy: 0 }));
   const scratched = pocketedAll.includes(0);
   if (scratched) {
     const spot = findSafeCueSpot(balls);
@@ -296,15 +309,15 @@ export function resolvePoolShotOutcome(
   }
 
   if (state.settings.rack === '9ball') {
-    const nonCuePrior = state.balls
+    const nonCuePrior = priorBalls
       .filter((b) => b.num > 0 && !b.pocketed)
       .sort((a, b) => a.num - b.num);
     const lowestRequired = nonCuePrior[0]?.num ?? 9;
-    const hitFoul = firstHit === null || firstHit !== lowestRequired;
+    const hitFoul = firstHit == null || firstHit !== lowestRequired;
     const sunkNine = pocketedAll.includes(9);
 
     if (sunkNine && !scratched && !hitFoul) {
-      const nextMatchScores = { ...state.matchScores };
+      const nextMatchScores = { ...(state.matchScores || {}) };
       nextMatchScores[shooterId] = (nextMatchScores[shooterId] ?? 0) + 1;
       return {
         ...state,
@@ -313,7 +326,7 @@ export function resolvePoolShotOutcome(
         pendingShot: null,
         winnerId: shooterId,
         matchScores: nextMatchScores,
-        lastAction: `🎱 ${shooterName} legally pocketed the 9-Ball to win!`,
+        lastAction: `🎱 ${shooterName} 9-Ball പോക്കറ്റ് ചെയ്ത് ജയിച്ചു!`,
       };
     }
 
@@ -347,20 +360,23 @@ export function resolvePoolShotOutcome(
       currentTurnIdx: nextIdx,
       lastAction:
         scratched || hitFoul
-          ? `Foul by ${shooterName} — ${nextName}'s turn`
+          ? `ഫൗൾ (${shooterName}) — ഇനി ${nextName} കളിക്കാം`
           : keepTurn
-            ? `Nice shot ${shooterName}! Shoot again.`
-            : `${nextName}'s turn`,
+            ? `സൂപ്പർ ഷോട്ട് ${shooterName}! വീണ്ടും അടിക്കാം.`
+            : `ഇനി ${nextName}-ന്റെ ഊഴം`,
     };
   }
 
   // 8-ball Solids & Stripes
-  const nextGroups: Record<string, PoolGroup> = { ...state.playerGroups };
+  const nextGroups: Record<string, PoolGroup> = {
+    [p0]: state.playerGroups?.[p0] ?? null,
+    [p1]: state.playerGroups?.[p1] ?? null,
+  };
   const sunkEight = pocketedAll.includes(8);
-  const myGroupBefore = nextGroups[shooterId];
+  const myGroupBefore = nextGroups[shooterId] ?? null;
 
   const myRemainingBefore = myGroupBefore
-    ? state.balls.filter(
+    ? priorBalls.filter(
         (b) =>
           !b.pocketed &&
           (myGroupBefore === 'solids' ? b.num >= 1 && b.num <= 7 : b.num >= 9 && b.num <= 15)
@@ -368,10 +384,10 @@ export function resolvePoolShotOutcome(
     : 7;
 
   if (sunkEight) {
-    const legalEight = myGroupBefore !== null && myRemainingBefore === 0 && !scratched;
+    const legalEight = myGroupBefore != null && myRemainingBefore === 0 && !scratched;
     const winnerId = legalEight ? shooterId : oppId;
     const winnerName = legalEight ? shooterName : oppName;
-    const nextMatchScores = { ...state.matchScores };
+    const nextMatchScores = { ...(state.matchScores || {}) };
     nextMatchScores[winnerId] = (nextMatchScores[winnerId] ?? 0) + 1;
     return {
       ...state,
@@ -382,23 +398,23 @@ export function resolvePoolShotOutcome(
       winnerId,
       matchScores: nextMatchScores,
       lastAction: legalEight
-        ? `🎱 ${shooterName} sank the 8-Ball cleanly to win!`
-        : `💥 Early 8-Ball / scratch! ${winnerName} wins the rack!`,
+        ? `🎱 ${shooterName} 8-Ball പോക്കറ്റ് ചെയ്ത് ജയിച്ചു!`
+        : `💥 ഫൗൾ 8-Ball! ${winnerName} ജയിച്ചു!`,
     };
   }
 
   const sunkNonEight = pocketedAll.filter((n) => n >= 1 && n !== 8);
-  if (myGroupBefore === null && !scratched && sunkNonEight.length > 0) {
+  if (myGroupBefore == null && !scratched && sunkNonEight.length > 0) {
     const firstBall = sunkNonEight[0];
     const assigned: PoolGroup = firstBall <= 7 ? 'solids' : 'stripes';
     nextGroups[shooterId] = assigned;
     nextGroups[oppId] = assigned === 'solids' ? 'stripes' : 'solids';
   }
 
-  const groupNow = nextGroups[shooterId];
+  const groupNow = nextGroups[shooterId] ?? null;
   const sunkMyGroup =
     sunkNonEight.length > 0 &&
-    (groupNow === null ||
+    (groupNow == null ||
       sunkNonEight.some((n) => (groupNow === 'solids' ? n <= 7 : n >= 9)));
 
   const keepTurn = !scratched && sunkMyGroup;
@@ -417,10 +433,10 @@ export function resolvePoolShotOutcome(
     playerGroups: nextGroups,
     currentTurnIdx: nextIdx,
     lastAction: scratched
-      ? `Cue scratch! ${nextName}'s turn.`
+      ? `ക്യൂ ബോൾ വീണു! ഇനി ${nextName} കളിക്കാം.`
       : keepTurn
-        ? `${shooterName} pocketed a ball — shoot again!`
-        : `${nextName}'s turn`,
+        ? `${shooterName} ബോൾ പോക്കറ്റ് ചെയ്തു — വീണ്ടും അടിക്കാം!`
+        : `ഇനി ${nextName}-ന്റെ ഊഴം`,
   };
 }
 
@@ -492,13 +508,14 @@ export function computePoolAimPreview(
 }
 
 export function pickPoolBotShot(state: PoolGameState): { angle: number; power: number } {
-  const cue = state.balls.find((b) => b.num === 0);
+  const balls = normalizePoolBalls(state.balls);
+  const cue = balls.find((b) => b.num === 0);
   if (!cue) return { angle: 0, power: 0.65 };
 
-  const activeId = state.rotationOrder[state.currentTurnIdx];
-  const group = state.playerGroups[activeId];
+  const activeId = (state.rotationOrder || [])[state.currentTurnIdx];
+  const group = activeId ? state.playerGroups?.[activeId] ?? null : null;
 
-  let targets = state.balls.filter((b) => b.num > 0 && !b.pocketed);
+  let targets = balls.filter((b) => b.num > 0 && !b.pocketed);
   if (state.settings.rack === '9ball') {
     targets.sort((a, b) => a.num - b.num);
     targets = targets.slice(0, 1);
@@ -511,7 +528,7 @@ export function pickPoolBotShot(state: PoolGameState): { angle: number; power: n
     targets = targets.filter((b) => b.num !== 8);
   }
 
-  const target = targets[0] ?? state.balls.find((b) => b.num > 0 && !b.pocketed);
+  const target = targets[0] ?? balls.find((b) => b.num > 0 && !b.pocketed);
   if (!target) return { angle: 0, power: 0.7 };
 
   // Find pocket alignment with best cut angle

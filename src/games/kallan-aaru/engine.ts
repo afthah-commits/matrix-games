@@ -56,9 +56,9 @@ export function createInitialKallanAaruState(
   };
 }
 
-export function tallyVotes(votes: Record<string, string>): string | null {
+export function tallyVotes(votes: Record<string, string> | undefined): string | null {
   const counts: Record<string, number> = {};
-  Object.values(votes).forEach((target) => {
+  Object.values(votes || {}).forEach((target) => {
     counts[target] = (counts[target] || 0) + 1;
   });
   let topId: string | null = null;
@@ -84,7 +84,8 @@ export function resolveKallanAaruRound(
   votedOutId: string | null,
   imposterGuessedWord: string | null = null
 ): KallanAaruOutcome {
-  const imposterCaught = Boolean(votedOutId && state.imposterIds.includes(votedOutId));
+  const imposterIds = state.imposterIds || [];
+  const imposterCaught = Boolean(votedOutId && imposterIds.includes(votedOutId));
   const normalize = (s: string) =>
     s.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 
@@ -95,8 +96,8 @@ export function resolveKallanAaruRound(
   );
 
   const awardedPoints: Record<string, number> = {};
-  Object.keys(players).forEach((pid) => {
-    const isImp = state.imposterIds.includes(pid);
+  Object.keys(players || {}).forEach((pid) => {
+    const isImp = imposterIds.includes(pid);
     if (!imposterCaught) {
       awardedPoints[pid] = isImp ? 100 : 0;
     } else if (imposterStoleHalf) {
@@ -106,7 +107,7 @@ export function resolveKallanAaruRound(
     }
   });
 
-  const imposterNames = state.imposterIds
+  const imposterNames = imposterIds
     .map((id) => players[id]?.name || 'Kallan')
     .join(' & ');
 

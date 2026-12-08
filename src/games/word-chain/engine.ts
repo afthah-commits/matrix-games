@@ -53,20 +53,21 @@ export function findNextAliveTurnIndex(
 export function validateWordSubmission(
   rawWord: string,
   requiredLetter: string,
-  usedWords: string[]
+  usedWords: string[] | undefined
 ): { ok: true; word: string } | { ok: false; reason: string } {
   const clean = rawWord.trim().toUpperCase();
+  const used = usedWords || [];
   if (!/^[A-Z]+$/.test(clean)) {
-    return { ok: false, reason: 'Use English letters A–Z only (no spaces or numbers).' };
+    return { ok: false, reason: 'ഇംഗ്ലീഷ് അക്ഷരങ്ങൾ (A–Z) മാത്രം ഉപയോഗിക്കൂ.' };
   }
   if (clean.length < 3) {
-    return { ok: false, reason: 'Word must be at least 3 letters long.' };
+    return { ok: false, reason: 'കുറഞ്ഞത് 3 അക്ഷരങ്ങളെങ്കിലും വേണം!' };
   }
   if (!clean.startsWith(requiredLetter.toUpperCase())) {
-    return { ok: false, reason: `Word must start with "${requiredLetter}"!` };
+    return { ok: false, reason: `"${requiredLetter}" എന്ന അക്ഷരത്തിൽ തുടങ്ങുന്ന വാക്ക് നൽകൂ!` };
   }
-  if (usedWords.includes(clean)) {
-    return { ok: false, reason: `"${clean}" was already used in this chain!` };
+  if (used.includes(clean)) {
+    return { ok: false, reason: `"${clean}" നേരത്തെ ഉപയോഗിച്ചു! വേറെ വാക്ക് നൽകൂ.` };
   }
 
   // Accept dictionary words directly; also allow real-looking English words with vowel/consonant sanity
@@ -74,7 +75,7 @@ export function validateWordSubmission(
   const hasVowel = /[AEIOUY]/.test(clean);
   const hasTripleRepeat = /(.)\1\1/.test(clean);
   if (!inDict && (!hasVowel || hasTripleRepeat || clean.length > 20)) {
-    return { ok: false, reason: `"${clean}" is not recognized — try a common English word!` };
+    return { ok: false, reason: `"${clean}" ശരിയായ വാക്കല്ല — മറ്റൊരു ഇംഗ്ലീഷ് വാക്ക് ശ്രമിക്കൂ!` };
   }
 
   return { ok: true, word: clean };
@@ -87,11 +88,14 @@ export function submitChainWord(
   rawWord: string
 ): { state: WordChainGameState; error?: string } {
   if (state.phase !== 'playing') return { state };
-  if (state.turnOrder[state.currentTurnIndex] !== playerId) {
-    return { state, error: 'Wait for your turn!' };
+  const turnOrder = state.turnOrder || [];
+  const usedWords = state.usedWords || [];
+  const lives = state.lives || {};
+  if (turnOrder[state.currentTurnIndex] !== playerId) {
+    return { state, error: 'നിങ്ങളുടെ ഊഴത്തിനായി കാത്തിരിക്കൂ!' };
   }
 
-  const check = validateWordSubmission(rawWord, state.requiredLetter, state.usedWords);
+  const check = validateWordSubmission(rawWord, state.requiredLetter, usedWords);
   if (!check.ok) {
     return { state, error: check.reason };
   }
@@ -102,10 +106,10 @@ export function submitChainWord(
     ...(state.chainHistory || []),
     { word, playerId, playerName },
   ];
-  const nextUsed = [...state.usedWords, word];
+  const nextUsed = [...usedWords, word];
   const nextTurnIdx = findNextAliveTurnIndex(
-    state.turnOrder,
-    state.lives,
+    turnOrder,
+    lives,
     state.currentTurnIndex
   );
   const turnSecs = computeTurnSeconds(state.settings.baseSeconds, nextHistory.length);
@@ -113,13 +117,15 @@ export function submitChainWord(
   return {
     state: {
       ...state,
+      turnOrder,
+      lives,
       currentTurnIndex: nextTurnIdx,
       currentWord: word,
       requiredLetter: nextLetter,
       usedWords: nextUsed,
       chainHistory: nextHistory,
       turnEndsAt: Date.now() + turnSecs * 1000,
-      lastEventMessage: `${playerName} played ${word}! Next letter: "${nextLetter}" (${turnSecs}s)`,
+      lastEventMessage: `${playerName}: ${word} ✓ — അടുത്ത അക്ഷരം "${nextLetter}" (${turnSecs}s)`,
     },
   };
 }
@@ -169,10 +175,11 @@ export function applyTimeoutPenalty(
 
 export function pickWordChainBotWord(
   requiredLetter: string,
-  usedWords: string[]
+  usedWords: string[] | undefined
 ): string | null {
+  const used = usedWords || [];
   const pool = WORDS_BY_LETTER[requiredLetter.toUpperCase()] || [];
-  const unused = pool.filter((w) => !usedWords.includes(w));
+  const unused = pool.filter((w) => !used.includes(w));
   if (unused.length === 0) return null;
   return unused[Math.floor(Math.random() * unused.length)];
 }

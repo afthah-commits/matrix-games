@@ -58,7 +58,7 @@ export function getPenaltyRoles(state: PenaltyGameState): {
   shooterId: string;
   keeperId: string;
 } {
-  const [p0, p1] = state.rotationOrder;
+  const [p0 = '', p1 = ''] = state.rotationOrder || [];
   const p0Shoots = state.kickIndex % 2 === 0;
   return {
     shooterId: p0Shoots ? p0 : p1,
@@ -101,7 +101,7 @@ export function submitPenaltyChoice(
       scored,
     };
 
-    const nextScoresByPlayer = { ...state.scoresByPlayer };
+    const nextScoresByPlayer = { ...(state.scoresByPlayer || {}) };
     if (scored) {
       nextScoresByPlayer[shooterId] = (nextScoresByPlayer[shooterId] ?? 0) + 1;
     }
@@ -114,13 +114,13 @@ export function submitPenaltyChoice(
       phase: 'reveal',
       shooterChoice: nextShooterChoice,
       keeperChoice: nextKeeperChoice,
-      history: [...state.history, record],
+      history: [...(state.history || []), record],
       scoresByPlayer: nextScoresByPlayer,
       lastKick: record,
       phaseEndsAt: now + REVEAL_MS,
       lastAction: scored
-        ? `⚽ GOAL! ${shooterName} buries it in ${ZONE_LABELS[record.shooterZone]}!`
-        : `🧤 WHAT A SAVE by ${keeperName} at ${ZONE_LABELS[record.keeperZone]}!`,
+        ? `⚽ GOAL! 🔥 ${shooterName} (${ZONE_LABELS[record.shooterZone]})`
+        : `🧤 SAVED! തകർപ്പൻ സേവ് by ${keeperName}!`,
     };
   }
 
@@ -137,12 +137,14 @@ export function advancePenaltyAfterReveal(
 ): PenaltyGameState {
   if (state.phase !== 'reveal') return state;
 
-  const [p0, p1] = state.rotationOrder;
-  const completedKicks = state.history.length;
-  const p0Kicks = state.history.filter((k) => k.shooterId === p0).length;
-  const p1Kicks = state.history.filter((k) => k.shooterId === p1).length;
-  const s0 = state.scoresByPlayer[p0] ?? 0;
-  const s1 = state.scoresByPlayer[p1] ?? 0;
+  const rotationOrder = state.rotationOrder || [];
+  const [p0 = '', p1 = ''] = rotationOrder;
+  const history = state.history || [];
+  const completedKicks = history.length;
+  const p0Kicks = history.filter((k) => k.shooterId === p0).length;
+  const p1Kicks = history.filter((k) => k.shooterId === p1).length;
+  const s0 = state.scoresByPlayer?.[p0] ?? 0;
+  const s1 = state.scoresByPlayer?.[p1] ?? 0;
   const base = state.totalBaseKicksPerSide;
 
   let winnerId: string | null = null;
@@ -158,14 +160,14 @@ export function advancePenaltyAfterReveal(
   }
 
   if (winnerId) {
-    const nextMatchScores = { ...state.matchScores };
+    const nextMatchScores = { ...(state.matchScores || {}) };
     nextMatchScores[winnerId] = (nextMatchScores[winnerId] ?? 0) + 1;
     return {
       ...state,
       phase: 'finished',
       winnerId,
       matchScores: nextMatchScores,
-      lastAction: `🏆 ${playerNames[winnerId] ?? 'Winner'} wins the Shootout ${s0}–${s1}!`,
+      lastAction: `🏆 ${playerNames[winnerId] ?? 'Winner'} ജയിച്ചു (${s0}–${s1})!`,
     };
   }
 
@@ -181,8 +183,8 @@ export function advancePenaltyAfterReveal(
     keeperChoice: null,
     phaseEndsAt: 0,
     lastAction: isSuddenDeath
-      ? `🔥 Sudden Death Kick #${nextRound}!`
-      : `Kick #${nextKickIndex + 1} (Round ${nextRound} of ${base})`,
+      ? `🔥 സഡൻ ഡെത്ത് കിക്ക് #${nextRound}!`
+      : `കിക്ക് #${nextKickIndex + 1} (റൗണ്ട് ${nextRound}/${base})`,
   };
 }
 
