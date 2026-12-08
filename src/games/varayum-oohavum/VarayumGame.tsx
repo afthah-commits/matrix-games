@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, Palette, Send, Shield, Timer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquare, Palette, Send, Shield, Timer } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -25,6 +25,7 @@ export function VarayumGame(_props: GameComponentProps) {
   const gameState = room?.gameState as VarayumGameState | null | undefined;
   const [guessInput, setGuessInput] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(60);
+  const [showDrawer, setShowDrawer] = useState(false);
   const botStrokeIndexRef = useRef<number>(0);
 
   const handlePickWord = useCallback(
@@ -162,6 +163,7 @@ export function VarayumGame(_props: GameComponentProps) {
 
       if (resultRoom?.gameState?.guessedPlayerIds?.includes(player.id)) {
         sound.playGuessCorrect();
+        navigator.vibrate?.(35);
       }
     },
     [mutateRoomState, profile.id, room?.players, sound]
@@ -351,55 +353,66 @@ export function VarayumGame(_props: GameComponentProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Varayum Oohavum
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              വരയും ഊഹവും &bull; T{gameState.turnIndex + 1}/{gameState.totalTurns}
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              Turn {gameState.turnIndex + 1}/{gameState.totalTurns} &bull; Artist:{' '}
-              {drawer?.name}
+            <p className="truncate text-[11px] font-semibold text-[#1E2433]/65">
+              ചിത്രകാരൻ: {drawer?.name}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {gameState.phase === 'drawing' && gameState.activePrompt ? (
             <>
-              <span className="rounded-xl border border-[#1E2433]/15 bg-[#FDF5E2] px-3 py-1.5 font-display text-xs font-bold tracking-wider text-[#1E2433] sm:text-sm">
+              <span className="rounded-xl border border-[#1E2433]/15 bg-[#FDF5E2] px-2 py-1 font-display text-xs font-bold tracking-wider text-[#1E2433] sm:px-3 sm:py-1.5 sm:text-sm">
                 {isDrawer || alreadyGuessed
                   ? gameState.activePrompt.word
                   : buildMaskedWordHint(gameState.activePrompt.word, revealLevel)}
               </span>
               <span
-                className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
+                className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2 font-display text-xs font-bold sm:h-10 sm:px-3 sm:text-sm ${
                   secondsLeft <= 10
                     ? 'animate-pulse bg-[#D95D39] text-white'
                     : 'bg-[#E7F0FA] text-[#1D4E89]'
                 }`}
               >
-                <Timer className="h-4 w-4" />
+                <Timer className="h-3.5 w-3.5" />
                 {secondsLeft}s
               </span>
             </>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-              <Shield className="h-4 w-4" />
+            <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+              <Shield className="h-3.5 w-3.5" />
               {room.code}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
@@ -411,29 +424,29 @@ export function VarayumGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-2 sm:space-y-3.5">
             {gameState.phase === 'pick-word' ? (
-              <div className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-6 text-center shadow-[0_6px_0_#1E2433]">
-                <Palette className="mx-auto h-9 w-9 text-[#D95D39]" />
-                <h3 className="font-display mt-2 text-2xl font-bold text-[#1E2433]">
-                  {isDrawer ? 'Pick a Prompt to Sketch!' : `${drawer?.name} is picking a word...`}
+              <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 text-center shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-6">
+                <Palette className="mx-auto h-8 w-8 text-[#D95D39] sm:h-9 sm:w-9" />
+                <h3 className="font-display mt-1.5 text-lg font-bold text-[#1E2433] sm:text-2xl">
+                  {isDrawer ? 'വരയ്ക്കാൻ ഒരു വാക്ക് തിരഞ്ഞെടുക്കൂ!' : `${drawer?.name} വാക്ക് തിരഞ്ഞെടുക്കുന്നു...`}
                 </h3>
 
                 {isDrawer ? (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                  <div className="mt-4 grid gap-2.5 sm:mt-5 sm:grid-cols-3 sm:gap-3">
                     {(gameState.wordChoices ?? []).map((choice) => (
                       <button
                         key={choice.word}
                         type="button"
                         data-varayum-word="true"
                         onClick={() => handlePickWord(choice)}
-                        className="btn-tactile min-h-[76px] rounded-2xl border-2 border-[#1E2433] bg-[#FDF5E2] p-3 text-left hover:bg-[#fae9c3]"
+                        className="btn-tactile min-h-[64px] rounded-2xl border-2 border-[#1E2433] bg-[#FDF5E2] p-2.5 text-left hover:bg-[#fae9c3] sm:min-h-[76px] sm:p-3"
                       >
                         <p className="font-display text-base font-bold text-[#1E2433]">
                           {choice.word}
                         </p>
-                        <p className="font-ml mt-1 text-xs text-[#2E6F40]">{choice.hint}</p>
+                        <p className="font-ml mt-0.5 text-xs text-[#2E6F40]">{choice.hint}</p>
                       </button>
                     ))}
                   </div>
@@ -444,12 +457,12 @@ export function VarayumGame(_props: GameComponentProps) {
             {gameState.phase === 'drawing' ? (
               <>
                 {gameState.activePrompt ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/15 bg-[#FFFDF8] px-4 py-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1E2433]/15 bg-[#FFFDF8] px-3 py-1 text-xs sm:rounded-2xl sm:px-4 sm:py-2">
                     <span className="font-ml font-bold text-[#2E6F40]">
-                      Hint: {gameState.activePrompt.hint}
+                      സൂചന: {gameState.activePrompt.hint}
                     </span>
                     <span className="font-bold text-[#1D4E89]">
-                      {(gameState.guessedPlayerIds ?? []).length} guessed!
+                      {(gameState.guessedPlayerIds ?? []).length} പേർ കണ്ടെത്തി!
                     </span>
                   </div>
                 ) : null}
@@ -462,12 +475,12 @@ export function VarayumGame(_props: GameComponentProps) {
                 />
 
                 {/* Mobile-Safe Guess Input & Feed */}
-                <div className="rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-3.5">
+                <div className="rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2.5 sm:p-3.5">
                   {!isDrawer ? (
                     alreadyGuessed ? (
-                      <div className="flex items-center justify-center gap-2 rounded-xl bg-[#E8F3EB] py-3 text-sm font-bold text-[#2E6F40]">
+                      <div className="flex items-center justify-center gap-2 rounded-xl bg-[#E8F3EB] py-2 text-xs font-bold text-[#2E6F40] sm:py-3 sm:text-sm">
                         <CheckCircle2 className="h-4 w-4" />
-                        You guessed &ldquo;{gameState.activePrompt?.word}&rdquo;! (+
+                        ശരിയുത്തരം &ldquo;{gameState.activePrompt?.word}&rdquo;! (+
                         {gameState.turnPoints?.[profile.id] ?? 0} pts)
                       </div>
                     ) : (
@@ -477,21 +490,21 @@ export function VarayumGame(_props: GameComponentProps) {
                           value={guessInput}
                           onChange={(e) => setGuessInput(e.target.value)}
                           enterKeyHint="send"
-                          placeholder="Type your guess here..."
-                          className="min-h-[48px] flex-1 rounded-xl border-2 border-[#1E2433]/20 bg-white px-3.5 text-sm font-semibold text-[#1E2433] outline-none focus:border-[#2E6F40]"
+                          placeholder="നിങ്ങളുടെ ഉത്തരം എഴുതൂ..."
+                          className="min-h-[42px] flex-1 rounded-xl border-2 border-[#1E2433]/20 bg-white px-3 text-sm font-semibold text-[#1E2433] outline-none focus:border-[#2E6F40] sm:min-h-[48px]"
                         />
                         <button
                           type="submit"
-                          className="btn-tactile inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#2E6F40] px-4 font-display text-sm font-bold text-white"
+                          className="btn-tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#2E6F40] px-3.5 font-display text-xs font-bold text-white sm:min-h-[48px] sm:px-4 sm:text-sm"
                         >
-                          <Send className="h-4 w-4" />
-                          Guess
+                          <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                          ഊഹിക്കൂ
                         </button>
                       </form>
                     )
                   ) : (
                     <p className="text-center text-xs font-bold text-[#1D4E89]">
-                      Sketch &ldquo;{gameState.activePrompt?.word}&rdquo; above — no typing letters!
+                      &ldquo;{gameState.activePrompt?.word}&rdquo; മുകളിൽ വരയ്ക്കൂ — അക്ഷരങ്ങൾ എഴുതരുത്!
                     </p>
                   )}
 
@@ -567,7 +580,7 @@ export function VarayumGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

@@ -4,6 +4,7 @@ import {
   Check,
   Crown,
   Eye,
+  MessageSquare,
   RotateCcw,
   RotateCw,
   Shield,
@@ -39,6 +40,7 @@ export function KappalGame(_props: GameComponentProps) {
   const gameState = room?.gameState as KappalGameState | null | undefined;
   const [horizontal, setHorizontal] = useState(true);
   const [mobileView, setMobileView] = useState<'radar' | 'fleet'>('radar');
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const commitFleet = useCallback(
     async (ships: PlacedShip[], ready: boolean, actorId?: string) => {
@@ -100,12 +102,14 @@ export function KappalGame(_props: GameComponentProps) {
       const res = nextRoom?.gameState?.lastShotResult;
       if (res === 'hit' || res === 'sunk') {
         sound.playCannonHit();
+        navigator.vibrate?.(35);
         if (nextRoom?.gameState?.phase === 'finished') {
           sound.playFanfare();
           confetti({ particleCount: 85, spread: 70, origin: { y: 0.6 } });
         }
       } else if (res === 'miss') {
         sound.playCannonSplash();
+        navigator.vibrate?.(12);
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -219,64 +223,76 @@ export function KappalGame(_props: GameComponentProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Kappal Yuddham ({gameState.settings.gridSize}×{gameState.settings.gridSize})
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              കപ്പൽ യുദ്ധം ({gameState.settings.gridSize}×{gameState.settings.gridSize})
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
+            <p className="truncate text-[11px] font-semibold text-[#1E2433]/60">
               {p1?.name} vs {p2?.name}
             </p>
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+            <Shield className="h-3.5 w-3.5" />
+            {room.code}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {spectatorIds.length > 0 ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-4 py-2 text-xs font-semibold text-[#1D4E89]">
-          <Eye className="h-4 w-4 shrink-0" />
-          <span>
-            Spectators ({spectatorIds.length}):{' '}
+        <div className="flex items-center gap-2 rounded-2xl border border-[#1D4E89]/25 bg-[#E7F0FA]/70 px-3 py-1.5 text-[11px] font-semibold text-[#1D4E89]">
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            കാഴ്ചക്കാർ ({spectatorIds.length}):{' '}
             {spectatorIds.map((id) => room.players[id]?.name).filter(Boolean).join(', ')}
           </span>
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+        <div className="min-w-0 space-y-2 sm:space-y-3.5">
           {/* SETUP PHASE */}
           {gameState.phase === 'setup' ? (
             isCaptain && myFleet ? (
-              <div className="space-y-3">
-                <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-display text-lg font-bold text-[#1E2433]">
-                        {myFleet.ready
-                          ? 'Fleet Locked! Waiting for Rival Captain...'
-                          : nextShipToPlace
-                            ? `Place ${nextShipToPlace.name} (${nextShipToPlace.malayalam}) — ${nextShipToPlace.length} cells`
-                            : 'All Ships Placed! Tap Ready for Battle'}
-                      </h3>
-                    </div>
+              <div className="space-y-2 sm:space-y-3">
+                <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-2 sm:p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <h3 className="font-display text-xs font-bold text-[#1E2433] sm:text-base">
+                      {myFleet.ready
+                        ? 'കപ്പലുകൾ സജ്ജം! കാത്തിരിക്കുന്നു...'
+                        : nextShipToPlace
+                          ? `${nextShipToPlace.malayalam} (${nextShipToPlace.length} കളം) വയ്ക്കൂ`
+                          : 'കപ്പലുകൾ തയ്യാർ! യുദ്ധം തുടങ്ങാം'}
+                    </h3>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         disabled={myFleet.ready}
@@ -284,10 +300,10 @@ export function KappalGame(_props: GameComponentProps) {
                           sound.playPop();
                           setHorizontal((h) => !h);
                         }}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-3 text-xs font-bold text-[#1E2433] disabled:opacity-50"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-2 text-[11px] font-bold text-[#1E2433] disabled:opacity-50 sm:min-h-[42px] sm:px-3 sm:text-xs"
                       >
-                        <RotateCw className="h-3.5 w-3.5" />
-                        {horizontal ? 'Horizontal' : 'Vertical'}
+                        <RotateCw className="h-3 w-3" />
+                        {horizontal ? 'തിരശ്ചീനം' : 'ലംബം'}
                       </button>
 
                       <button
@@ -297,10 +313,10 @@ export function KappalGame(_props: GameComponentProps) {
                           sound.playPaperRustle();
                           commitFleet(generateRandomFleet(gameState.settings.gridSize), false);
                         }}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1D4E89]/30 bg-[#E7F0FA] px-3 text-xs font-bold text-[#1D4E89] disabled:opacity-50"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1D4E89]/30 bg-[#E7F0FA] px-2 text-[11px] font-bold text-[#1D4E89] disabled:opacity-50 sm:min-h-[42px] sm:px-3 sm:text-xs"
                       >
-                        <Shuffle className="h-3.5 w-3.5" />
-                        Randomize Fleet
+                        <Shuffle className="h-3 w-3" />
+                        റാൻഡം 🎲 (Randomize Fleet)
                       </button>
                     </div>
                   </div>
@@ -310,12 +326,13 @@ export function KappalGame(_props: GameComponentProps) {
                       type="button"
                       onClick={() => {
                         sound.playCatchSuccess();
+                        navigator.vibrate?.(25);
                         commitFleet(myFleet.ships, true);
                       }}
-                      className="btn-tactile mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-sm font-bold text-white"
+                      className="btn-tactile mt-1.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-xs font-bold text-white sm:mt-3 sm:min-h-[48px] sm:rounded-2xl sm:text-sm"
                     >
-                      <Check className="h-4 w-4" />
-                      Ready for Battle!
+                      <Check className="h-3.5 w-3.5" />
+                      യുദ്ധം തുടങ്ങാം ⚓ (Ready for Battle!)
                     </button>
                   ) : null}
                 </div>
@@ -341,9 +358,9 @@ export function KappalGame(_props: GameComponentProps) {
 
           {/* BATTLE PHASE */}
           {gameState.phase === 'battle' ? (
-            <div className="space-y-3">
+            <div className="space-y-2 sm:space-y-3">
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
+                className={`flex flex-wrap items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-bold sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-sm ${
                   isMyTurn
                     ? 'border-[#D95D39] bg-[#FCECE7] text-[#D95D39]'
                     : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]'
@@ -351,40 +368,42 @@ export function KappalGame(_props: GameComponentProps) {
               >
                 <span>
                   {isMyTurn
-                    ? '🎯 Your Turn! Tap Enemy Radar to fire!'
-                    : `⏳ ${room.players[activeCaptainId]?.name}'s turn to fire...`}
+                    ? '🎯 നിങ്ങളുടെ ഊഴം — റഡാറിൽ വെടിവയ്ക്കൂ!'
+                    : `⏳ ${room.players[activeCaptainId]?.name} വെടിവയ്ക്കുന്നു...`}
                 </span>
                 {gameState.lastShotMessage ? (
-                  <span className="text-xs font-semibold text-[#1D4E89]">
-                    {gameState.lastShotMessage}
+                  <span className="text-[11px] font-semibold text-[#1D4E89]">
+                    {gameState.lastShotResult === 'hit' || gameState.lastShotResult === 'sunk'
+                      ? `🔥 തീപിടിച്ചു! 💥 ${gameState.lastShotMessage}`
+                      : gameState.lastShotMessage}
                   </span>
                 ) : null}
               </div>
 
               {/* Mobile View Switcher (Radar vs My Fleet) */}
               {isCaptain ? (
-                <div className="grid grid-cols-2 gap-2 md:hidden">
+                <div className="grid grid-cols-2 gap-1.5 md:hidden">
                   <button
                     type="button"
                     onClick={() => setMobileView('radar')}
-                    className={`min-h-[44px] rounded-xl border-2 font-display text-xs font-bold ${
+                    className={`min-h-[38px] rounded-xl border-2 font-display text-xs font-bold ${
                       mobileView === 'radar'
                         ? 'border-[#1E2433] bg-[#D95D39] text-white'
                         : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]'
                     }`}
                   >
-                    🎯 Enemy Radar
+                    🎯 ശത്രു റഡാർ
                   </button>
                   <button
                     type="button"
                     onClick={() => setMobileView('fleet')}
-                    className={`min-h-[44px] rounded-xl border-2 font-display text-xs font-bold ${
+                    className={`min-h-[38px] rounded-xl border-2 font-display text-xs font-bold ${
                       mobileView === 'fleet'
                         ? 'border-[#1E2433] bg-[#1D4E89] text-white'
                         : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]'
                     }`}
                   >
-                    ⛵ My Fleet
+                    ⛵ എന്റെ കപ്പലുകൾ
                   </button>
                 </div>
               ) : null}
@@ -517,7 +536,7 @@ export function KappalGame(_props: GameComponentProps) {
           <ReactionBar />
         </div>
 
-        <aside className="space-y-4">
+        <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
           <ScoreboardDrawer />
           <MiniChat compact />
         </aside>

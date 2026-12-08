@@ -16,6 +16,7 @@ import { useState, type FormEvent } from 'react';
 import { useRoom } from '../../context/RoomContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
+import { requestGameFullscreen } from '../../utils/fullscreen';
 import type { AvatarId, RoomVisibility } from '../../types/room';
 import { AVATAR_OPTIONS } from '../../utils/avatars';
 import { getUiText } from '../../utils/i18n';
@@ -86,6 +87,7 @@ export function JoinCreateModal({
     }
 
     setSubmitting(true);
+    requestGameFullscreen();
     sound.playPop();
 
     try {
@@ -118,6 +120,7 @@ export function JoinCreateModal({
     clearError();
     const cleanName = name.trim() || 'Challenger';
     setSubmitting(true);
+    requestGameFullscreen();
     sound.playPop();
     try {
       const updated = updateProfile(cleanName, avatar);

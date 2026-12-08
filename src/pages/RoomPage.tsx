@@ -1,4 +1,4 @@
-import { CheckCircle2, HelpCircle, LogOut, Settings } from 'lucide-react';
+import { CheckCircle2, HelpCircle, LogOut, Minimize2, Settings } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AvatarBadge } from '../components/common/AvatarBadge';
@@ -14,6 +14,7 @@ import { recordVisitorOnce } from '../services/communityService';
 import { syncEngine } from '../services/syncEngine';
 import type { AvatarId } from '../types/room';
 import { AVATAR_OPTIONS } from '../utils/avatars';
+import { exitGameFullscreen, requestGameFullscreen } from '../utils/fullscreen';
 import { getUiText } from '../utils/i18n';
 import { normalizeRoomCode } from '../utils/roomCode';
 
@@ -34,7 +35,18 @@ export function RoomPage() {
   const [joiningSeat, setJoiningSeat] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showStartedFlash, setShowStartedFlash] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const prevStatusRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    onFsChange();
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      exitGameFullscreen();
+    };
+  }, []);
 
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
@@ -326,9 +338,33 @@ export function RoomPage() {
               </button>
               <button
                 type="button"
+                data-testid="room-fullscreen-btn"
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                onClick={() => {
+                  sound.playPop();
+                  if (document.fullscreenElement) {
+                    exitGameFullscreen();
+                  } else {
+                    requestGameFullscreen();
+                  }
+                }}
+                className="inline-flex min-h-[34px] items-center justify-center rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433] transition hover:bg-[#f0e8d8]"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <span className="text-sm leading-none" aria-hidden="true">
+                    ⛶
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
                 data-testid="room-leave-btn"
                 onClick={async () => {
                   sound.playPop();
+                  exitGameFullscreen();
                   await leaveRoom();
                   navigate('/');
                 }}

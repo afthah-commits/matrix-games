@@ -46,8 +46,9 @@ export function createInitialRpsState(
 }
 
 export function getAlivePlayerIds(state: RpsGameState): string[] {
-  if (state.settings.format === 'points') return state.playerOrder;
-  return state.playerOrder.filter((pid) => (state.lives[pid] ?? 0) > 0);
+  const order = state.playerOrder ?? [];
+  if (state.settings.format === 'points') return order;
+  return order.filter((pid) => (state.lives?.[pid] ?? 0) > 0);
 }
 
 export function submitRpsChoice(
@@ -90,7 +91,7 @@ export function resolveRpsRound(
   if (state.phase !== 'picking') return state;
 
   const alive = getAlivePlayerIds(state);
-  const filledChoices: Record<string, RpsSign | null> = { ...state.choices };
+  const filledChoices: Record<string, RpsSign | null> = { ...(state.choices || {}) };
   for (const pid of alive) {
     if (!filledChoices[pid]) {
       filledChoices[pid] = randomRpsSign();
@@ -101,8 +102,8 @@ export function resolveRpsRound(
     new Set(alive.map((pid) => filledChoices[pid]).filter((s): s is RpsSign => Boolean(s)))
   );
 
-  const nextLives = { ...state.lives };
-  const nextScores = { ...state.scores };
+  const nextLives = { ...(state.lives || {}) };
+  const nextScores = { ...(state.scores || {}) };
   let outcome: RpsRoundOutcome;
 
   if (distinct.length !== 2) {
@@ -176,9 +177,9 @@ export function advanceFromRpsReveal(
   if (state.phase !== 'reveal') return state;
 
   if (state.settings.format === 'lives') {
-    const alive = state.playerOrder.filter((pid) => (state.lives[pid] ?? 0) > 0);
+    const alive = (state.playerOrder ?? []).filter((pid) => (state.lives?.[pid] ?? 0) > 0);
     if (alive.length <= 1) {
-      const bonusScores = { ...state.scores };
+      const bonusScores = { ...(state.scores || {}) };
       for (const pid of alive) {
         bonusScores[pid] = (bonusScores[pid] ?? 0) + 50;
       }
@@ -196,7 +197,7 @@ export function advanceFromRpsReveal(
   }
 
   const resetChoices: Record<string, RpsSign | null> = {};
-  for (const pid of state.playerOrder) {
+  for (const pid of state.playerOrder ?? []) {
     resetChoices[pid] = null;
   }
 

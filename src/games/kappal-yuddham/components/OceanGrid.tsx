@@ -29,9 +29,12 @@ export function OceanGrid({
   });
 
   return (
-    <div className="rounded-3xl border-2 border-[#1E2433] bg-[#EFF6FC] p-3 shadow-[0_6px_0_#1E2433] sm:p-4">
-      <div className="mb-2.5 flex items-center justify-between">
-        <h4 className="font-display text-sm font-bold text-[#1D4E89] sm:text-base">
+    <div
+      data-testid={hideShips ? 'kappal-radar-grid' : 'kappal-fleet-grid'}
+      className="mx-auto w-full max-w-[266px] rounded-2xl border-2 border-[#1E2433] bg-[#EFF6FC] p-2 shadow-[0_5px_0_#1E2433] sm:max-w-none sm:rounded-3xl sm:p-4"
+    >
+      <div className="mb-1.5 flex items-center justify-between sm:mb-2.5">
+        <h4 className="font-display text-xs font-bold text-[#1D4E89] sm:text-base">
           {title}
         </h4>
         <span className="text-[11px] font-bold text-[#1E2433]/65">
@@ -75,7 +78,7 @@ export function OceanGrid({
                     onClick={() => onCellClick(r, c)}
                     data-kappal-cell={key}
                     data-shot={shot ?? 'empty'}
-                    className={`flex aspect-square min-h-[34px] items-center justify-center rounded-lg border text-sm font-bold transition select-none touch-manipulation ${
+                    className={`flex aspect-square min-h-[28px] items-center justify-center rounded-lg border text-sm font-bold transition select-none touch-manipulation sm:min-h-[34px] ${
                       shot === 'hit'
                         ? 'border-[#D95D39] bg-[#FCECE7]'
                         : shot === 'miss'

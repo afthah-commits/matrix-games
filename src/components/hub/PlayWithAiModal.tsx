@@ -4,6 +4,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameDefinition } from '../../types/hub';
+import { requestGameFullscreen } from '../../utils/fullscreen';
 
 interface PlayWithAiModalProps {
   game: GameDefinition | null;
@@ -28,6 +29,7 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
 
   const handleSoloLaunch = async () => {
     if (starting) return;
+    requestGameFullscreen();
     setStarting('ai');
     sound.playChitClaim();
     try {
@@ -51,6 +53,7 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
 
   const handleFriendsLaunch = async () => {
     if (starting) return;
+    requestGameFullscreen();
     setStarting('friends');
     sound.playPop();
     try {

@@ -125,24 +125,28 @@ export function DrawingCanvas({
   };
 
   return (
-    <div className="space-y-2.5">
-      <div className="overflow-hidden rounded-3xl border-2 border-[#1E2433] bg-white shadow-[0_6px_0_#1E2433]">
+    <div className="space-y-2">
+      <div className="overflow-hidden rounded-2xl border-2 border-[#1E2433] bg-white shadow-[0_5px_0_#1E2433] sm:rounded-3xl">
         <canvas
           ref={canvasRef}
+          data-testid="varayum-canvas"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
-          style={{ touchAction: 'none', userSelect: 'none', overscrollBehaviorX: 'none' }}
-          className={`aspect-[4/3] w-full touch-none select-none ${
+          style={{ touchAction: 'none', userSelect: 'none', overscrollBehavior: 'none' }}
+          className={`aspect-[16/10] w-full touch-none select-none sm:aspect-[4/3] ${
             canDraw ? 'cursor-crosshair' : 'cursor-default'
           }`}
         />
       </div>
 
       {canDraw ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          data-testid="varayum-toolbar"
+          className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2 sm:p-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-1">
             {INK_SWATCHES.map((swatch) => {
               const isEraser = swatch.hex === '#FFFFFF';
               const active = color === swatch.hex;
@@ -152,27 +156,27 @@ export function DrawingCanvas({
                   type="button"
                   title={swatch.label}
                   onClick={() => setColor(swatch.hex)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 transition ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 transition sm:h-10 sm:w-10 sm:rounded-xl ${
                     active
                       ? 'border-[#1E2433] ring-2 ring-[#1E2433]/25 scale-105'
                       : 'border-[#1E2433]/20'
                   }`}
                   style={{ backgroundColor: swatch.hex }}
                 >
-                  {isEraser ? <Eraser className="h-4 w-4 text-[#1E2433]" /> : null}
+                  {isEraser ? <Eraser className="h-3.5 w-3.5 text-[#1E2433] sm:h-4 sm:w-4" /> : null}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {BRUSH_SIZES.map((sz) => (
               <button
                 key={sz}
                 type="button"
                 aria-label={`Brush size ${sz}`}
                 onClick={() => setBrushWidth(sz)}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 ${
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 sm:h-10 sm:w-10 sm:rounded-xl ${
                   brushWidth === sz
                     ? 'border-[#1E2433] bg-[#E8F3EB]'
                     : 'border-[#1E2433]/15 bg-[#FAF7F0]'
@@ -188,7 +192,7 @@ export function DrawingCanvas({
             <button
               type="button"
               onClick={onClearCanvas}
-              className="inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#D95D39]/35 bg-[#FCECE7] px-3 text-xs font-bold text-[#D95D39]"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border-2 border-[#D95D39]/35 bg-[#FCECE7] px-2.5 text-[11px] font-bold text-[#D95D39] sm:h-10 sm:rounded-xl sm:px-3 sm:text-xs"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Clear
