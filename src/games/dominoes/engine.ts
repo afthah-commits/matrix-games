@@ -37,20 +37,20 @@ export function sumHandPips(hand: DominoTile[]): number {
 export function canPlayOnEnd(
   tile: DominoTile,
   end: DominoEnd,
-  leftEnd: number | null,
-  rightEnd: number | null
+  leftEnd: number | null | undefined,
+  rightEnd: number | null | undefined
 ): boolean {
-  if (leftEnd === null || rightEnd === null) return true;
+  if (leftEnd == null || rightEnd == null) return true;
   const target = end === 'left' ? leftEnd : rightEnd;
   return tile.a === target || tile.b === target;
 }
 
 export function getPlayableEnds(
   tile: DominoTile,
-  leftEnd: number | null,
-  rightEnd: number | null
+  leftEnd: number | null | undefined,
+  rightEnd: number | null | undefined
 ): DominoEnd[] {
-  if (leftEnd === null || rightEnd === null) return ['right'];
+  if (leftEnd == null || rightEnd == null) return ['right'];
   const ends: DominoEnd[] = [];
   if (tile.a === leftEnd || tile.b === leftEnd) ends.push('left');
   if (tile.a === rightEnd || tile.b === rightEnd) ends.push('right');
@@ -204,24 +204,30 @@ export function playDominoTile(
   playerNames: Record<string, string>
 ): DominoesGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.playerOrder[state.currentTurnIdx] !== playerId) return null;
+  const playerOrder = state.playerOrder || [];
+  if (playerOrder[state.currentTurnIdx] !== playerId) return null;
 
-  const hand = state.hands[playerId] || [];
+  const hands = state.hands || {};
+  const hand = hands[playerId] || [];
   const tileIdx = hand.findIndex((t) => t.id === tileId);
   if (tileIdx === -1) return null;
 
   const tile = hand[tileIdx];
-  if (!canPlayOnEnd(tile, end, state.leftEnd, state.rightEnd)) return null;
+  const currentChain = state.chain || [];
+  const currentLeft = state.leftEnd ?? null;
+  const currentRight = state.rightEnd ?? null;
+  const currentBoneyard = state.boneyard || [];
+  if (!canPlayOnEnd(tile, end, currentLeft, currentRight)) return null;
 
   const nextHand = [...hand.slice(0, tileIdx), ...hand.slice(tileIdx + 1)];
-  const nextHands = { ...state.hands, [playerId]: nextHand };
+  const nextHands = { ...hands, [playerId]: nextHand };
 
   let placed: PlacedDomino;
   let nextChain: PlacedDomino[];
-  let nextLeft = state.leftEnd;
-  let nextRight = state.rightEnd;
+  let nextLeft = currentLeft;
+  let nextRight = currentRight;
 
-  if (state.chain.length === 0 || nextLeft === null || nextRight === null) {
+  if (currentChain.length === 0 || nextLeft == null || nextRight == null) {
     placed = {
       id: tile.id,
       left: tile.a,
@@ -243,7 +249,7 @@ export function playDominoTile(
       isDouble: tile.a === tile.b,
       playedBy: playerId,
     };
-    nextChain = [placed, ...state.chain];
+    nextChain = [placed, ...currentChain];
     nextLeft = placed.left;
   } else {
     const matchesA = tile.a === nextRight;
@@ -256,7 +262,7 @@ export function playDominoTile(
       isDouble: tile.a === tile.b,
       playedBy: playerId,
     };
-    nextChain = [...state.chain, placed];
+    nextChain = [...currentChain, placed];
     nextRight = placed.right;
   }
 
@@ -270,15 +276,17 @@ export function playDominoTile(
       nextChain,
       nextLeft,
       nextRight,
-      state.boneyard
+      currentBoneyard
     );
   }
 
-  const nextTurnIdx = (state.currentTurnIdx + 1) % state.playerOrder.length;
+  const nextTurnIdx = (state.currentTurnIdx + 1) % playerOrder.length;
   const pName = playerNames[playerId] ?? 'Player';
   return {
     ...state,
+    playerOrder,
     hands: nextHands,
+    boneyard: currentBoneyard,
     chain: nextChain,
     leftEnd: nextLeft,
     rightEnd: nextRight,
@@ -294,17 +302,20 @@ export function drawFromBoneyard(
   playerNames: Record<string, string>
 ): DominoesGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.playerOrder[state.currentTurnIdx] !== playerId) return null;
-  if (state.boneyard.length === 0) return null;
+  const playerOrder = state.playerOrder || [];
+  if (playerOrder[state.currentTurnIdx] !== playerId) return null;
+  const boneyard = state.boneyard || [];
+  if (boneyard.length === 0) return null;
 
-  const drawn = state.boneyard[0];
-  const nextBoneyard = state.boneyard.slice(1);
-  const nextHand = [...(state.hands[playerId] || []), drawn];
+  const drawn = boneyard[0];
+  const nextBoneyard = boneyard.slice(1);
+  const hands = state.hands || {};
+  const nextHand = [...(hands[playerId] || []), drawn];
   const pName = playerNames[playerId] ?? 'Player';
 
   return {
     ...state,
-    hands: { ...state.hands, [playerId]: nextHand },
+    hands: { ...hands, [playerId]: nextHand },
     boneyard: nextBoneyard,
     lastAction: `${pName} drew a tile (${nextBoneyard.length} left)`,
   };
@@ -316,30 +327,33 @@ export function passDominoTurn(
   playerNames: Record<string, string>
 ): DominoesGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.playerOrder[state.currentTurnIdx] !== playerId) return null;
+  const playerOrder = state.playerOrder || [];
+  if (playerOrder[state.currentTurnIdx] !== playerId) return null;
 
-  const hand = state.hands[playerId] || [];
+  const hands = state.hands || {};
+  const boneyard = state.boneyard || [];
+  const hand = hands[playerId] || [];
   const hasPlayable = hand.some(
-    (t) => getPlayableEnds(t, state.leftEnd, state.rightEnd).length > 0
+    (t) => getPlayableEnds(t, state.leftEnd ?? null, state.rightEnd ?? null).length > 0
   );
-  if (hasPlayable || state.boneyard.length > 0) return null;
+  if (hasPlayable || boneyard.length > 0) return null;
 
-  const nextPasses = state.consecutivePasses + 1;
-  if (nextPasses >= state.playerOrder.length) {
+  const nextPasses = (state.consecutivePasses || 0) + 1;
+  if (nextPasses >= playerOrder.length) {
     return finalizeRound(
       state,
       'blocked',
       null,
       playerNames,
-      state.hands,
-      state.chain,
-      state.leftEnd,
-      state.rightEnd,
-      state.boneyard
+      hands,
+      state.chain || [],
+      state.leftEnd ?? null,
+      state.rightEnd ?? null,
+      boneyard
     );
   }
 
-  const nextTurnIdx = (state.currentTurnIdx + 1) % state.playerOrder.length;
+  const nextTurnIdx = (state.currentTurnIdx + 1) % playerOrder.length;
   const pName = playerNames[playerId] ?? 'Player';
   return {
     ...state,
@@ -356,11 +370,11 @@ export function pickDominoBotMove(
   | { type: 'play'; tileId: string; end: DominoEnd }
   | { type: 'draw' }
   | { type: 'pass' } {
-  const hand = state.hands[botId] || [];
+  const hand = state.hands?.[botId] || [];
   const candidates: Array<{ tile: DominoTile; ends: DominoEnd[] }> = [];
 
   for (const tile of hand) {
-    const ends = getPlayableEnds(tile, state.leftEnd, state.rightEnd);
+    const ends = getPlayableEnds(tile, state.leftEnd ?? null, state.rightEnd ?? null);
     if (ends.length > 0) {
       candidates.push({ tile, ends });
     }
@@ -376,7 +390,7 @@ export function pickDominoBotMove(
     };
   }
 
-  if (state.boneyard.length > 0) {
+  if ((state.boneyard || []).length > 0) {
     return { type: 'draw' };
   }
   return { type: 'pass' };

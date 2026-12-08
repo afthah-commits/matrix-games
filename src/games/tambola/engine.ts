@@ -184,21 +184,37 @@ export function createInitialTambolaState(
   };
 }
 
+export function normalizeTambolaTicket(
+  raw: TambolaTicket | Record<string, unknown> | undefined | null
+): TambolaTicket | null {
+  if (!raw) return null;
+  return Array.from({ length: 3 }, (_, r) => {
+    const row = (raw as Record<number, Record<number, number | null> | undefined>)[r];
+    return Array.from({ length: 9 }, (__, c) => {
+      const val = row?.[c];
+      return typeof val === 'number' ? val : null;
+    });
+  });
+}
+
 export function drawNextTambolaNumber(
   state: TambolaGameState
 ): TambolaGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.drawDeck.length === 0) {
+  const drawDeck = state.drawDeck || [];
+  const calledNumbers = state.calledNumbers || [];
+  if (drawDeck.length === 0) {
     return {
       ...state,
       phase: 'podium',
+      calledNumbers,
       lastCallout: 'All 90 numbers called!',
     };
   }
 
-  const nextNum = state.drawDeck[0];
-  const nextDeck = state.drawDeck.slice(1);
-  const nextCalled = [...state.calledNumbers, nextNum];
+  const nextNum = drawDeck[0];
+  const nextDeck = drawDeck.slice(1);
+  const nextCalled = [...calledNumbers, nextNum];
 
   return {
     ...state,
@@ -215,19 +231,19 @@ export function toggleTicketDaub(
   num: number
 ): TambolaGameState | null {
   if (state.phase !== 'playing') return null;
-  const ticket = state.tickets[playerId];
+  const ticket = normalizeTambolaTicket(state.tickets?.[playerId]);
   if (!ticket) return null;
   const onTicket = ticket.some((row) => row.includes(num));
   if (!onTicket) return null;
 
-  const existing = state.daubs[playerId] || [];
+  const existing = state.daubs?.[playerId] || [];
   const has = existing.includes(num);
   const nextList = has ? existing.filter((n) => n !== num) : [...existing, num];
 
   return {
     ...state,
     daubs: {
-      ...state.daubs,
+      ...(state.daubs || {}),
       [playerId]: nextList,
     },
   };
@@ -243,13 +259,15 @@ export function isTambolaPrizeSatisfied(
   calledNumbers: number[],
   prizeId: TambolaPrizeId
 ): boolean {
-  const calledSet = new Set(calledNumbers);
-  const daubSet = new Set(daubedNumbers);
+  const norm = normalizeTambolaTicket(ticket);
+  if (!norm) return false;
+  const calledSet = new Set(calledNumbers || []);
+  const daubSet = new Set(daubedNumbers || []);
   const verifiedDaubs = (nums: number[]) =>
-    nums.every((n) => calledSet.has(n) && daubSet.has(n));
+    nums.length > 0 && nums.every((n) => calledSet.has(n) && daubSet.has(n));
 
   if (prizeId === 'earlyFive') {
-    const allNums = getTicketNumbers(ticket);
+    const allNums = getTicketNumbers(norm);
     const validCount = allNums.filter(
       (n) => calledSet.has(n) && daubSet.has(n)
     ).length;
@@ -257,19 +275,19 @@ export function isTambolaPrizeSatisfied(
   }
 
   if (prizeId === 'topLine') {
-    const row0 = ticket[0].filter((n): n is number => n !== null);
+    const row0 = norm[0].filter((n): n is number => n !== null);
     return verifiedDaubs(row0);
   }
   if (prizeId === 'middleLine') {
-    const row1 = ticket[1].filter((n): n is number => n !== null);
+    const row1 = norm[1].filter((n): n is number => n !== null);
     return verifiedDaubs(row1);
   }
   if (prizeId === 'bottomLine') {
-    const row2 = ticket[2].filter((n): n is number => n !== null);
+    const row2 = norm[2].filter((n): n is number => n !== null);
     return verifiedDaubs(row2);
   }
 
-  const allNums = getTicketNumbers(ticket);
+  const allNums = getTicketNumbers(norm);
   return verifiedDaubs(allNums);
 }
 
@@ -281,16 +299,16 @@ export function attemptTambolaClaim(
   now = Date.now()
 ): { nextState: TambolaGameState; accepted: boolean; reason: string } | null {
   if (state.phase !== 'playing') return null;
-  if (state.prizes[prizeId] !== null) return null;
-  if ((state.bogusCooldownUntil[playerId] ?? 0) > now) return null;
+  if (state.prizes?.[prizeId] != null) return null;
+  if ((state.bogusCooldownUntil?.[playerId] ?? 0) > now) return null;
 
-  const ticket = state.tickets[playerId];
+  const ticket = normalizeTambolaTicket(state.tickets?.[playerId]);
   if (!ticket) return null;
 
   const ok = isTambolaPrizeSatisfied(
     ticket,
-    state.daubs[playerId] || [],
-    state.calledNumbers,
+    state.daubs?.[playerId] || [],
+    state.calledNumbers || [],
     prizeId
   );
 
@@ -301,11 +319,11 @@ export function attemptTambolaClaim(
       nextState: {
         ...state,
         scores: {
-          ...state.scores,
-          [playerId]: Math.max(0, (state.scores[playerId] ?? 0) - 5),
+          ...(state.scores || {}),
+          [playerId]: Math.max(0, (state.scores?.[playerId] ?? 0) - 5),
         },
         bogusCooldownUntil: {
-          ...state.bogusCooldownUntil,
+          ...(state.bogusCooldownUntil || {}),
           [playerId]: now + 5000,
         },
         lastClaimBanner: `😅 Bogus ${PRIZE_META[prizeId].label} claim by ${playerName}!`,
@@ -315,7 +333,13 @@ export function attemptTambolaClaim(
 
   const pts = PRIZE_META[prizeId].points;
   const nextPrizes = {
-    ...state.prizes,
+    ...(state.prizes || {
+      earlyFive: null,
+      topLine: null,
+      middleLine: null,
+      bottomLine: null,
+      fullHouse: null,
+    }),
     [prizeId]: {
       playerId,
       playerName,
@@ -324,8 +348,8 @@ export function attemptTambolaClaim(
     },
   };
   const nextScores = {
-    ...state.scores,
-    [playerId]: (state.scores[playerId] ?? 0) + pts,
+    ...(state.scores || {}),
+    [playerId]: (state.scores?.[playerId] ?? 0) + pts,
   };
 
   const gameOver = prizeId === 'fullHouse';

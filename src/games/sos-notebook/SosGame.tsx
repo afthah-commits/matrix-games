@@ -1,15 +1,16 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Shield, Sparkles, Timer } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Shield, Sparkles, Timer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
 import { getAvatarMeta } from '../../utils/avatars';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import { SosBoard } from './components/SosBoard';
 import { applySosMove, createInitialSosState, pickSosBotMove } from './engine';
@@ -18,17 +19,20 @@ import type { SosGameState, SosLetter } from './types';
 export function SosGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as SosGameState | null | undefined;
   const [selectedLetter, setSelectedLetter] = useState<SosLetter>('S');
   const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [bonusBanner, setBonusBanner] = useState<string | null>(null);
   const lastCellCountRef = useRef<number>(0);
   const lastLineCountRef = useRef<number>(0);
 
   const sosCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     if (!gameState) return counts;
-    gameState.activePlayerIds.forEach((id) => {
+    (gameState.activePlayerIds || []).forEach((id) => {
       counts[id] = 0;
     });
     (gameState.lines || []).forEach((line) => {
@@ -44,13 +48,19 @@ export function SosGame(_props: GameComponentProps) {
 
     if (cellCount > lastCellCountRef.current) {
       if (lineCount > lastLineCountRef.current) {
+        const gained = lineCount - lastLineCountRef.current;
         sound.playBoxClaim();
+        navigator.vibrate?.(35);
+        setBonusBanner(`SOS നേടി! +${gained} ബോണസ് ഊഴം 🎉`);
       } else {
         sound.playInkStroke();
+        navigator.vibrate?.(12);
+        setBonusBanner(null);
       }
     }
 
     if (gameState.phase === 'finished' && cellCount > lastCellCountRef.current) {
+      navigator.vibrate?.([40, 25, 60]);
       confetti({
         particleCount: 75,
         spread: 65,
@@ -106,15 +116,17 @@ export function SosGame(_props: GameComponentProps) {
   // Bot turns (executed by Host)
   useEffect(() => {
     if (!isHost || !room || !gameState || gameState.phase !== 'playing') return;
-    const turnId = gameState.activePlayerIds[gameState.currentTurnIndex];
-    if (!room.players[turnId]?.isBot) return;
+    const activeIds = gameState.activePlayerIds || [];
+    const turnId = activeIds[gameState.currentTurnIndex];
+    if (!turnId || !room.players[turnId]?.isBot) return;
 
+    const delayMs = 1050 + (gameState.currentTurnIndex % 3) * 180;
     const timer = setTimeout(() => {
       const move = pickSosBotMove(gameState);
       if (move) {
-        handlePlace(move.r, move.c, move.letter, turnId);
+        void handlePlace(move.r, move.c, move.letter, turnId);
       }
-    }, getBotThinkDelayMs(gameState.currentTurnIndex));
+    }, delayMs);
 
     return () => clearTimeout(timer);
   }, [gameState, handlePlace, isHost, room]);
@@ -129,10 +141,11 @@ export function SosGame(_props: GameComponentProps) {
 
       if (rem <= 0 && isHost) {
         if (Date.now() < (gameState.turnEndsAt || 0) - 300) return;
-        const turnId = gameState.activePlayerIds[gameState.currentTurnIndex];
+        const activeIds = gameState.activePlayerIds || [];
+        const turnId = activeIds[gameState.currentTurnIndex];
         const move = pickSosBotMove(gameState);
-        if (move) {
-          handlePlace(move.r, move.c, move.letter, turnId);
+        if (move && turnId) {
+          void handlePlace(move.r, move.c, move.letter, turnId);
         }
       }
     };
@@ -145,6 +158,7 @@ export function SosGame(_props: GameComponentProps) {
   const handlePlayAgain = useCallback(async () => {
     if (!gameState) return;
     sound.playPaperRustle();
+    setBonusBanner(null);
     await resetScores();
     await mutateRoomState<SosGameState>((curr) => {
       const ordered = (Object.values(curr.players || {}) as Player[]).sort(
@@ -169,57 +183,73 @@ export function SosGame(_props: GameComponentProps) {
 
   if (!room || !gameState) return null;
 
-  const activeTurnId = gameState.activePlayerIds[gameState.currentTurnIndex];
+  const activeIds = gameState.activePlayerIds || [];
+  const activeTurnId = activeIds[gameState.currentTurnIndex];
   const isMyTurn = activeTurnId === profile.id;
   const activePlayer = room.players[activeTurnId];
   const totalSquares = gameState.settings.gridSize * gameState.settings.gridSize;
   const filledSquares = Object.keys(gameState.cells || {}).length;
-  const contestants = gameState.activePlayerIds
-    .map((id) => room.players[id])
-    .filter(Boolean);
+  const contestants = activeIds.map((id) => room.players[id]).filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-1.5 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-0.5 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              SOS Notebook ({gameState.settings.gridSize}×{gameState.settings.gridSize})
-            </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              {totalSquares - filledSquares} squares left
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              SOS {gameState.settings.gridSize}×{gameState.settings.gridSize} &bull; {totalSquares - filledSquares} ബാക്കി
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
           {gameState.phase === 'playing' && gameState.settings.turnSeconds > 0 ? (
             <span
-              className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
+              className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2 font-display text-xs font-bold sm:h-9 sm:px-3 sm:text-sm ${
                 secondsLeft <= 5
                   ? 'animate-pulse bg-[#D95D39] text-white'
                   : 'bg-[#E7F0FA] text-[#1D4E89]'
               }`}
             >
-              <Timer className="h-4 w-4" />
+              <Timer className="h-3.5 w-3.5" />
               {secondsLeft}s
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-              <Shield className="h-4 w-4" />
+            <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+              <Shield className="h-3.5 w-3.5" />
               {room.code}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
@@ -231,12 +261,18 @@ export function SosGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {gameState.activePlayerIds.map((pid) => {
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-1.5 sm:space-y-3">
+            {/* Compact 1-row player strip */}
+            <div
+              className="grid gap-1.5 sm:gap-2"
+              style={{
+                gridTemplateColumns: `repeat(${Math.min(4, Math.max(2, activeIds.length))}, minmax(0, 1fr))`,
+              }}
+            >
+              {activeIds.map((pid) => {
                 const p = room.players[pid];
-                const meta = gameState.playerMeta[pid];
+                const meta = gameState.playerMeta?.[pid];
                 if (!p || !meta) return null;
                 const avatar = getAvatarMeta(p.avatar);
                 const isTurn = pid === activeTurnId;
@@ -244,25 +280,25 @@ export function SosGame(_props: GameComponentProps) {
                 return (
                   <div
                     key={pid}
-                    className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2.5 transition ${
+                    className={`flex min-w-0 items-center justify-between gap-1 rounded-xl border-2 px-2 py-1.5 transition sm:rounded-2xl sm:px-3 sm:py-2 ${
                       isTurn
-                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433] -translate-y-0.5'
+                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_3px_0_#1E2433]'
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-display text-xs font-bold text-[#1E2433]">
-                        {avatar.emoji} {p.name}
+                      <p className="truncate font-display text-[11px] font-bold text-[#1E2433] sm:text-xs">
+                        {avatar.emoji} {p.name.split(' ')[0]}
                       </p>
                       <p
-                        className="text-[10px] font-bold"
+                        className="truncate text-[9px] font-bold sm:text-[10px]"
                         style={{ color: meta.penColor }}
                       >
-                        {isTurn ? 'Your move!' : 'Waiting'}
+                        {isTurn ? 'ഊഴം ✍️' : 'കാത്തിരിപ്പ്'}
                       </p>
                     </div>
                     <span
-                      className="font-hand text-2xl font-bold"
+                      className="shrink-0 font-hand text-lg font-bold leading-none sm:text-2xl"
                       style={{ color: meta.penColor }}
                     >
                       {sosCounts[pid] ?? 0}
@@ -273,40 +309,46 @@ export function SosGame(_props: GameComponentProps) {
             </div>
 
             <div
-              className={`flex items-center justify-between rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
-                isMyTurn
-                  ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#2E6F40]'
-                  : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/80'
+              className={`flex items-center justify-between rounded-xl border-2 px-3 py-1.5 text-xs font-bold sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm ${
+                bonusBanner
+                  ? 'border-[#E5A93B] bg-[#FDF5E2] text-[#9B6B0D]'
+                  : isMyTurn
+                    ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#2E6F40]'
+                    : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/80'
               }`}
             >
-              <span>
-                {isMyTurn
-                  ? `✍️ Your Turn! Tap a square to write "${selectedLetter}".`
-                  : `⏳ ${activePlayer?.name || 'Player'} is plotting an SOS...`}
+              <span className="truncate">
+                {bonusBanner
+                  ? bonusBanner
+                  : isMyTurn
+                    ? `✍️ നിങ്ങളുടെ ഊഴം! "${selectedLetter}" എഴുതാൻ ഒരു കളം തൊടൂ`
+                    : `⏳ ${activePlayer?.name || 'Player'} ചിന്തിക്കുന്നു...`}
               </span>
-              <Sparkles className="h-4 w-4 text-[#E5A93B]" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#E5A93B]" />
             </div>
 
             <SosBoard
               gameState={gameState}
               isMyTurn={isMyTurn}
+              themeId={themeId}
               onPlaceCell={(r, c) => handlePlace(r, c, selectedLetter)}
             />
 
-            {/* Large Sticky Bottom S / O Selector Bar */}
-            <div className="sticky bottom-3 z-20 rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-3 shadow-[0_6px_0_#1E2433]">
-              <div className="grid grid-cols-2 gap-3">
+            {/* Compact Single-Screen S / O Selector Bar */}
+            <div className="rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-1.5 shadow-[0_4px_0_#1E2433] sm:rounded-3xl sm:p-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 {(['S', 'O'] as const).map((letter) => {
                   const active = selectedLetter === letter;
                   return (
                     <button
                       key={letter}
                       type="button"
+                      data-testid={`sos-letter-${letter}`}
                       onClick={() => {
                         sound.playPop();
                         setSelectedLetter(letter);
                       }}
-                      className={`btn-tactile flex min-h-[54px] items-center justify-center gap-2 rounded-2xl border-2 font-display text-xl font-bold transition ${
+                      className={`btn-tactile flex min-h-[40px] items-center justify-center gap-2 rounded-xl border-2 font-display text-lg font-bold transition sm:min-h-[50px] sm:rounded-2xl ${
                         active
                           ? letter === 'S'
                             ? 'border-[#1E2433] bg-[#1D4E89] text-white'
@@ -314,8 +356,8 @@ export function SosGame(_props: GameComponentProps) {
                           : 'border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433]'
                       }`}
                     >
-                      <span className="font-hand text-3xl leading-none">{letter}</span>
-                      <span className="text-sm">Place {letter}</span>
+                      <span className="font-hand text-2xl leading-none">{letter}</span>
+                      <span className="text-xs sm:text-sm">{letter} എഴുതാം</span>
                     </button>
                   );
                 })}
@@ -325,7 +367,7 @@ export function SosGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

@@ -1,19 +1,36 @@
 import { motion } from 'framer-motion';
+import type { BoardThemeId } from '../../../utils/boardThemes';
 import type { SosGameState } from '../types';
 
 interface SosBoardProps {
   gameState: SosGameState;
   isMyTurn: boolean;
+  themeId?: BoardThemeId;
   onPlaceCell: (r: number, c: number) => void;
 }
 
-export function SosBoard({ gameState, isMyTurn, onPlaceCell }: SosBoardProps) {
+export function SosBoard({
+  gameState,
+  isMyTurn,
+  themeId = 'leaf',
+  onPlaceCell,
+}: SosBoardProps) {
   const n = gameState.settings.gridSize;
   const cells = gameState.cells || {};
   const lines = gameState.lines || [];
 
+  const frameClass =
+    themeId === 'neon'
+      ? 'border-cyan-400/60 bg-slate-950 shadow-[0_6px_0_#0f172a]'
+      : themeId === 'wood'
+        ? 'border-[#5c2d0c] bg-[#FFF8EB] shadow-[0_6px_0_#451a03]'
+        : 'notebook-grid border-[#1E2433] shadow-[0_6px_0_#1E2433]';
+
   return (
-    <div className="notebook-grid relative mx-auto w-full max-w-[490px] rounded-3xl border-2 border-[#1E2433] p-3 shadow-[0_8px_0_#1E2433] sm:p-4">
+    <div
+      data-testid="sos-board"
+      className={`relative mx-auto w-full max-w-[310px] rounded-2xl border-2 p-1.5 transition-colors sm:max-w-[430px] sm:rounded-3xl sm:p-3.5 ${frameClass}`}
+    >
       <div className="relative aspect-square w-full">
         {/* Cells Grid */}
         <div
@@ -27,24 +44,33 @@ export function SosBoard({ gameState, isMyTurn, onPlaceCell }: SosBoardProps) {
             Array.from({ length: n }).map((__, c) => {
               const key = `${r}:${c}`;
               const cell = cells[key];
-              const meta = cell ? gameState.playerMeta[cell.playerId] : null;
+              const meta = cell ? gameState.playerMeta?.[cell.playerId] : null;
               const isLast = gameState.lastCellKey === key;
+
+              const cellClass = cell
+                ? themeId === 'neon'
+                  ? isLast
+                    ? 'border-cyan-300 bg-slate-800'
+                    : 'border-slate-700 bg-slate-900'
+                  : isLast
+                    ? 'border-[#1E2433]/50 bg-white ring-1 ring-[#E5A93B]'
+                    : 'border-[#1D4E89]/15 bg-white/85'
+                : themeId === 'neon'
+                  ? isMyTurn
+                    ? 'border-cyan-500/25 bg-slate-900/75 hover:border-cyan-300 active:scale-95'
+                    : 'border-slate-800 bg-slate-900/50'
+                  : isMyTurn
+                    ? 'border-[#1D4E89]/25 bg-[#FAF7F0]/80 hover:border-[#1D4E89] hover:bg-[#E7F0FA]/60 active:scale-95'
+                    : 'border-[#1D4E89]/10 bg-[#FAF7F0]/50';
 
               return (
                 <button
                   key={key}
                   type="button"
+                  data-testid={`sos-cell-${r}-${c}`}
                   disabled={!isMyTurn || Boolean(cell)}
                   onClick={() => onPlaceCell(r, c)}
-                  className={`flex items-center justify-center rounded-lg border transition select-none touch-manipulation ${
-                    cell
-                      ? isLast
-                        ? 'border-[#1E2433]/40 bg-white'
-                        : 'border-[#1D4E89]/15 bg-white/80'
-                      : isMyTurn
-                        ? 'border-[#1D4E89]/20 bg-[#FAF7F0]/70 hover:border-[#1D4E89] hover:bg-[#E7F0FA]/55 active:scale-95'
-                        : 'border-[#1D4E89]/10 bg-[#FAF7F0]/50'
-                  }`}
+                  className={`flex min-w-0 items-center justify-center rounded-md border transition select-none touch-manipulation sm:rounded-lg ${cellClass}`}
                 >
                   {cell ? (
                     <motion.span
@@ -52,8 +78,13 @@ export function SosBoard({ gameState, isMyTurn, onPlaceCell }: SosBoardProps) {
                       animate={{ scale: 1, opacity: 1 }}
                       className="font-hand font-bold leading-none"
                       style={{
-                        color: meta?.penColor ?? '#1D4E89',
-                        fontSize: n === 10 ? '1.15rem' : n === 8 ? '1.45rem' : '1.85rem',
+                        color:
+                          themeId === 'neon'
+                            ? cell.letter === 'S'
+                              ? '#38bdf8'
+                              : '#fb7185'
+                            : (meta?.penColor ?? '#1D4E89'),
+                        fontSize: n === 10 ? '1rem' : n === 8 ? '1.25rem' : '1.6rem',
                       }}
                     >
                       {cell.letter}
@@ -84,7 +115,7 @@ export function SosBoard({ gameState, isMyTurn, onPlaceCell }: SosBoardProps) {
               stroke={line.colorHex}
               strokeWidth={n === 10 ? 11 : 9}
               strokeLinecap="round"
-              strokeOpacity={0.82}
+              strokeOpacity={0.85}
             />
           ))}
         </svg>

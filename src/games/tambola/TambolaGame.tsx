@@ -1,14 +1,16 @@
 import confetti from 'canvas-confetti';
-import { Award, Ban, Megaphone, Sparkles, Ticket } from 'lucide-react';
+import { Award, Ban, Megaphone, MessageSquare, Sparkles, Ticket } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
 import { useRoom } from '../../context/RoomContext';
-import { getBotRoutineDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { getBotRoutineDelayMs } from '../../utils/botPacing';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   PRIZE_META,
@@ -16,6 +18,7 @@ import {
   createInitialTambolaState,
   drawNextTambolaNumber,
   isTambolaPrizeSatisfied,
+  normalizeTambolaTicket,
   toggleTicketDaub,
 } from './engine';
 import type { TambolaGameState, TambolaPrizeId } from './types';
@@ -31,20 +34,23 @@ const PRIZE_IDS: TambolaPrizeId[] = [
 export function TambolaGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as TambolaGameState | null | undefined;
   const [showBoardHistory, setShowBoardHistory] = useState(false);
+  const [showDrawer, setShowDrawer] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const phase = gameState?.phase ?? null;
   const pace = gameState?.settings.pace ?? 'manual';
-  const calledCount = gameState?.calledNumbers.length ?? 0;
+  const calledNumbers = gameState?.calledNumbers || [];
+  const calledCount = calledNumbers.length;
   const currentNum = gameState?.currentNumber ?? null;
 
   const syncScoresToRoom = useCallback(
     (currPlayers: Record<string, Player>, scores: Record<string, number>) => {
       const updated = { ...currPlayers };
-      for (const [pid, sc] of Object.entries(scores)) {
+      for (const [pid, sc] of Object.entries(scores || {})) {
         if (updated[pid]) {
           updated[pid] = { ...updated[pid], score: sc };
         }
@@ -62,7 +68,7 @@ export function TambolaGame(_props: GameComponentProps) {
 
   // Sound when new ball called
   useEffect(() => {
-    if (currentNum !== null) {
+    if (currentNum != null) {
       sound.playPop();
     }
   }, [currentNum, sound]);
@@ -70,6 +76,7 @@ export function TambolaGame(_props: GameComponentProps) {
   useEffect(() => {
     if (phase === 'podium') {
       sound.playFanfare();
+      navigator.vibrate?.([45, 25, 65]);
       confetti({ particleCount: 75, spread: 70, origin: { y: 0.7 } });
     }
   }, [phase, sound]);
@@ -101,23 +108,23 @@ export function TambolaGame(_props: GameComponentProps) {
   );
 
   useEffect(() => {
-    if (!isHost || phase !== 'playing' || currentNum === null || botPlayers.length === 0) {
+    if (!isHost || phase !== 'playing' || currentNum == null || botPlayers.length === 0) {
       return;
     }
 
     const timer = window.setTimeout(() => {
       void mutateRoomState<TambolaGameState>((curr) => {
         let gs = curr.gameState;
-        if (!gs || gs.phase !== 'playing' || gs.currentNumber === null) return null;
+        if (!gs || gs.phase !== 'playing' || gs.currentNumber == null) return null;
 
         let changed = false;
         const called = gs.currentNumber;
 
         for (const bot of botPlayers) {
-          const ticket = gs.tickets[bot.id];
+          const ticket = normalizeTambolaTicket(gs.tickets?.[bot.id]);
           if (!ticket) continue;
           const hasCalled = ticket.some((r) => r.includes(called));
-          const alreadyDaubed = (gs.daubs[bot.id] || []).includes(called);
+          const alreadyDaubed = (gs.daubs?.[bot.id] || []).includes(called);
           if (hasCalled && !alreadyDaubed) {
             const afterDaub = toggleTicketDaub(gs, bot.id, called);
             if (afterDaub) {
@@ -127,12 +134,12 @@ export function TambolaGame(_props: GameComponentProps) {
           }
 
           for (const pId of PRIZE_IDS) {
-            if (gs.prizes[pId] !== null) continue;
+            if (gs.prizes?.[pId] != null) continue;
             if (
               isTambolaPrizeSatisfied(
                 ticket,
-                gs.daubs[bot.id] || [],
-                gs.calledNumbers,
+                gs.daubs?.[bot.id] || [],
+                gs.calledNumbers || [],
                 pId
               )
             ) {
@@ -150,7 +157,7 @@ export function TambolaGame(_props: GameComponentProps) {
         if (!changed) return null;
         return {
           ...curr,
-          players: syncScoresToRoom(curr.players, gs.scores),
+          players: syncScoresToRoom(curr.players, gs.scores || {}),
           gameState: gs,
         };
       });
@@ -162,6 +169,7 @@ export function TambolaGame(_props: GameComponentProps) {
   const handleToggleNumber = async (num: number) => {
     if (!gameState || gameState.phase !== 'playing') return;
     sound.playInkStroke();
+    navigator.vibrate?.(14);
     await mutateRoomState<TambolaGameState>((curr) => {
       const gs = curr.gameState;
       if (!gs) return null;
@@ -180,15 +188,18 @@ export function TambolaGame(_props: GameComponentProps) {
       if (!out) return null;
       return {
         ...curr,
-        players: syncScoresToRoom(curr.players, out.nextState.scores),
+        players: syncScoresToRoom(curr.players, out.nextState.scores || {}),
         gameState: out.nextState,
       };
     });
 
-    if (res?.gameState?.prizes[prizeId]?.playerId === profile.id) {
+    if (res?.gameState?.prizes?.[prizeId]?.playerId === profile.id) {
       sound.playGuessCorrect();
+      navigator.vibrate?.(45);
+      confetti({ particleCount: 45, spread: 55, origin: { y: 0.7 } });
     } else if (res) {
       sound.playBombSplat();
+      navigator.vibrate?.([20, 40, 20]);
     }
   };
 
@@ -222,7 +233,7 @@ export function TambolaGame(_props: GameComponentProps) {
 
   if (gameState.phase === 'podium') {
     return (
-      <div className="mx-auto max-w-4xl px-3 py-4 sm:px-4">
+      <div className="mx-auto max-w-4xl px-2 py-3 sm:px-4">
         <FinalPodium
           playersList={playersList}
           isHost={isHost}
@@ -233,84 +244,118 @@ export function TambolaGame(_props: GameComponentProps) {
     );
   }
 
-  const myTicket = gameState.tickets[profile.id];
-  const myDaubs = new Set(gameState.daubs[profile.id] || []);
-  const calledSet = new Set(gameState.calledNumbers);
-  const recentBalls = [...gameState.calledNumbers].slice(-8).reverse();
+  const myTicket = normalizeTambolaTicket(gameState.tickets?.[profile.id]);
+  const myDaubs = new Set(gameState.daubs?.[profile.id] || []);
+  const calledSet = new Set(calledNumbers);
+  const recentBalls = [...calledNumbers].slice(-6).reverse();
   const cooldownRem = Math.max(
     0,
-    Math.ceil(((gameState.bogusCooldownUntil[profile.id] ?? 0) - nowTick) / 1000)
+    Math.ceil(((gameState.bogusCooldownUntil?.[profile.id] ?? 0) - nowTick) / 1000)
   );
 
+  const ticketFrameClass =
+    themeId === 'neon'
+      ? 'border-cyan-400/50 bg-slate-950 text-cyan-100'
+      : themeId === 'wood'
+        ? 'border-amber-700/45 bg-[#FFF9ED]'
+        : 'border-[#9B6B0D]/50 bg-[#FFFDF7]';
+
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      {/* Header */}
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:gap-3">
+      {/* Compact Header */}
+      <div className="paper-card flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2">
+        <div className="flex items-center gap-1.5">
+          {isHost && (
+            <button
+              type="button"
+              onClick={handleBackToLobby}
+              className="min-h-[34px] rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#64748B]"
+            >
+              Lobby
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FDF5E2] px-2 py-1 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
             <Ticket className="h-3.5 w-3.5" />
-            {gameState.calledNumbers.length} / 90 Called
+            {calledNumbers.length}/90 വിളിച്ചു
           </span>
           <button
             type="button"
             onClick={() => setShowBoardHistory((v) => !v)}
-            className="rounded-lg border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#1E3A5F]"
+            className="min-h-[34px] rounded-lg border border-[#E2DCD0] bg-white px-2 py-1 text-[11px] font-bold text-[#1E3A5F]"
           >
-            {showBoardHistory ? 'Hide 1–90 Board' : '1–90 Board'}
+            {showBoardHistory ? 'മറയ്ക്കാം' : '1–90'}
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
           {isHost && (
-            <>
-              <button
-                type="button"
-                onClick={() => void callNextBall()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 py-1.5 text-xs font-extrabold text-white shadow hover:bg-[#255933]"
-              >
-                <Megaphone className="h-3.5 w-3.5" />
-                Call Next
-              </button>
-              <button
-                type="button"
-                onClick={handleBackToLobby}
-                className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
-              >
-                Lobby
-              </button>
-            </>
+            <button
+              type="button"
+              data-testid="tambola-call-btn"
+              onClick={() => void callNextBall()}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#2E6F40] px-2.5 py-1 text-xs font-extrabold text-white shadow hover:bg-[#255933]"
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              വിളിക്കാം
+            </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#E2DCD0] bg-white text-[#1E3A5F]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
-          {/* Caller Stage */}
-          <div className="paper-card flex flex-col items-center gap-3 p-4 sm:flex-row sm:justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4 border-[#9B6B0D] bg-[#FDF5E2] font-display text-2xl font-black text-[#1E3A5F] shadow-md">
-                {gameState.currentNumber ?? '—'}
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-2 sm:gap-3 lg:col-span-8">
+          {/* Compact 1-Row Caller Stage */}
+          <div
+            data-testid="tambola-caller"
+            className="paper-card flex items-center justify-between gap-2.5 p-2.5 sm:p-3.5"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                data-testid="tambola-current-ball"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-3 border-[#9B6B0D] bg-[#FDF5E2] font-display text-xl font-black text-[#1E3A5F] shadow-sm sm:h-14 sm:w-14 sm:text-2xl"
+              >
+                {currentNum ?? '—'}
               </div>
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9B6B0D]">
-                  Latest Callout
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9B6B0D]">
+                  ഇപ്പോഴത്തെ നമ്പർ
                 </p>
-                <h2 className="font-display text-base font-extrabold text-[#1E3A5F] sm:text-lg">
+                <h2 className="truncate font-display text-xs font-extrabold text-[#1E3A5F] sm:text-base">
                   {gameState.lastCallout}
                 </h2>
                 {gameState.lastClaimBanner && (
-                  <p className="mt-0.5 text-xs font-bold text-[#2E6F40]">
+                  <p className="truncate text-[11px] font-bold text-[#2E6F40]">
                     {gameState.lastClaimBanner}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {recentBalls.map((num, idx) => (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              {recentBalls.slice(0, 5).map((num, idx) => (
                 <span
                   key={`${num}-${idx}`}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-extrabold ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-extrabold ${
                     idx === 0
                       ? 'border-[#C84B31] bg-[#C84B31] text-white'
                       : 'border-[#E2DCD0] bg-[#FAF6EE] text-[#1E3A5F]'
@@ -323,14 +368,14 @@ export function TambolaGame(_props: GameComponentProps) {
           </div>
 
           {showBoardHistory && (
-            <div className="paper-card p-3">
+            <div className="paper-card p-2.5">
               <div className="grid grid-cols-10 gap-1">
                 {Array.from({ length: 90 }, (_, i) => i + 1).map((n) => {
                   const called = calledSet.has(n);
                   return (
                     <div
                       key={n}
-                      className={`flex aspect-square items-center justify-center rounded text-[11px] font-extrabold ${
+                      className={`flex aspect-square items-center justify-center rounded text-[10px] font-extrabold ${
                         called
                           ? 'bg-[#2E6F40] text-white'
                           : 'bg-[#FAF6EE] text-[#94A3B8]'
@@ -346,42 +391,51 @@ export function TambolaGame(_props: GameComponentProps) {
 
           {/* Raffle Ticket Card */}
           {myTicket ? (
-            <div className="paper-card border-2 border-dashed border-[#9B6B0D]/50 bg-[#FFFDF7] p-3 sm:p-4">
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-handwritten text-lg font-bold text-[#1E3A5F]">
-                  🎟️ {profile.name}&apos;s Tambola Ticket
+            <div
+              data-testid="tambola-ticket"
+              className={`paper-card border-2 border-dashed p-2.5 transition-colors sm:p-3.5 ${ticketFrameClass}`}
+            >
+              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                <span className="truncate font-hand text-base font-bold text-[#1E3A5F]">
+                  🎟️ {profile.name.split(' ')[0]} ടിക്കറ്റ്
                 </span>
                 <span className="font-semibold text-[#64748B]">
-                  Tap numbers to daub!
+                  വിളിച്ച നമ്പറിൽ തൊട്ട് വെട്ടൂ!
                 </span>
               </div>
 
-              <div className="grid grid-cols-9 gap-1 rounded-xl border-2 border-[#1E3A5F]/25 bg-[#F4EFE4] p-1.5 sm:gap-1.5 sm:p-2">
+              <div className="grid grid-cols-9 gap-1 rounded-xl border-2 border-[#1E3A5F]/25 bg-[#F4EFE4] p-1 sm:gap-1.5 sm:p-1.5">
                 {myTicket.map((row, rIdx) =>
                   row.map((num, cIdx) => {
                     if (num === null) {
                       return (
                         <div
                           key={`${rIdx}-${cIdx}`}
-                          className="aspect-[4/5] rounded-lg bg-[#EAE3D3]/60 sm:aspect-square"
+                          className="aspect-square rounded-md bg-[#EAE3D3]/60 sm:rounded-lg"
                         />
                       );
                     }
                     const isDaubed = myDaubs.has(num);
+                    const isCalled = calledSet.has(num);
                     return (
                       <button
                         key={`${rIdx}-${cIdx}`}
                         type="button"
+                        data-testid={`tambola-cell-${num}`}
+                        data-called={isCalled ? 'true' : 'false'}
+                        data-daubed={isDaubed ? 'true' : 'false'}
                         onClick={() => void handleToggleNumber(num)}
-                        className={`relative flex aspect-[4/5] items-center justify-center rounded-lg border font-display text-sm font-black transition active:scale-95 sm:aspect-square sm:text-base ${
+                        className={`relative flex aspect-square min-w-0 items-center justify-center rounded-md border font-display text-xs font-black transition active:scale-95 sm:rounded-lg sm:text-base ${
                           isDaubed
                             ? 'border-[#C84B31] bg-[#FCEAEA] text-[#C84B31] shadow-inner'
-                            : 'border-[#D9D1C0] bg-white text-[#1E3A5F] hover:border-[#1E3A5F]'
+                            : isCalled
+                              ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#1E3A5F] ring-1 ring-[#2E6F40]/40'
+                              : 'border-[#D9D1C0] bg-white text-[#1E3A5F] hover:border-[#1E3A5F]'
                         }`}
                       >
                         <span>{num}</span>
                         {isDaubed && (
-                          <span className="pointer-events-none absolute inset-1 rounded-full border-2 border-[#C84B31]/75" />
+                          <span className="pointer-events-none absolute inset-0.5 rounded-full border-2 border-[#C84B31]/80" />
                         )}
                       </button>
                     );
@@ -390,38 +444,39 @@ export function TambolaGame(_props: GameComponentProps) {
               </div>
             </div>
           ) : (
-            <div className="paper-card p-4 text-center text-xs font-semibold text-[#64748B]">
-              Spectator View — up to 8 players hold raffle tickets.
+            <div className="paper-card p-3 text-center text-xs font-semibold text-[#64748B]">
+              കാഴ്ചക്കാർ — പരമാവധി 8 പേർക്ക് ടിക്കറ്റുകൾ ലഭിക്കും.
             </div>
           )}
 
-          {/* Claim Prize Bar */}
+          {/* Compact Claim Prize Bar */}
           {myTicket && (
-            <div className="paper-card sticky bottom-2 z-20 space-y-2.5 p-3 sm:static sm:p-4">
+            <div className="paper-card space-y-2 p-2.5 sm:p-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1 font-bold text-[#1E3A5F]">
-                  <Award className="h-4 w-4 text-[#9B6B0D]" />
-                  Claim Prizes
+                  <Award className="h-3.5 w-3.5 text-[#9B6B0D]" />
+                  ക്ലെയിം ചെയ്യാം 🏆
                 </span>
                 {cooldownRem > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FCEAEA] px-2.5 py-0.5 font-extrabold text-[#C84B31]">
-                    <Ban className="h-3 w-3" /> Bogus Penalty: {cooldownRem}s
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FCEAEA] px-2 py-0.5 text-[11px] font-extrabold text-[#C84B31]">
+                    <Ban className="h-3 w-3" /> ബോഗസ്: {cooldownRem}s
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                 {PRIZE_IDS.map((pid) => {
                   const meta = PRIZE_META[pid];
-                  const winner = gameState.prizes[pid];
-                  const claimed = winner !== null;
+                  const winner = gameState.prizes?.[pid] ?? null;
+                  const claimed = Boolean(winner);
                   return (
                     <button
                       key={pid}
                       type="button"
+                      data-testid={`tambola-claim-${pid}`}
                       disabled={claimed || cooldownRem > 0}
                       onClick={() => void handleClaim(pid)}
-                      className={`flex min-h-[50px] flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition ${
+                      className={`flex min-h-[42px] min-w-0 flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center transition ${
                         claimed
                           ? 'border-[#2E6F40]/30 bg-[#E8F3EB] text-[#2E6F40]'
                           : cooldownRem > 0
@@ -429,13 +484,13 @@ export function TambolaGame(_props: GameComponentProps) {
                             : 'border-[#1E3A5F]/25 bg-white text-[#1E3A5F] shadow-sm hover:border-[#C84B31] hover:bg-[#FFF6F4] active:scale-95'
                       }`}
                     >
-                      <span className="flex items-center gap-1 text-xs font-extrabold">
-                        {claimed && <Sparkles className="h-3 w-3" />}
+                      <span className="flex items-center gap-0.5 truncate text-[11px] font-extrabold">
+                        {claimed && <Sparkles className="h-2.5 w-2.5 shrink-0" />}
                         {meta.label}
                       </span>
-                      <span className="text-[10px] font-bold opacity-75">
+                      <span className="truncate text-[9px] font-bold opacity-75">
                         {claimed
-                          ? `${winner.playerName.split(' ')[0]} ✓`
+                          ? `${winner?.playerName?.split(' ')[0] ?? 'Won'} ✓`
                           : `+${meta.points} pts · ${meta.short}`}
                       </span>
                     </button>
@@ -444,11 +499,14 @@ export function TambolaGame(_props: GameComponentProps) {
               </div>
             </div>
           )}
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div
+          className={`${showDrawer ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 lg:col-span-4 lg:flex`}
+        >
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

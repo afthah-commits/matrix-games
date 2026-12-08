@@ -55,6 +55,14 @@ export function check3x3Winner(
   return null;
 }
 
+export function normalizeUltimateCells(raw: CellMark[] | undefined): CellMark[] {
+  return Array.from({ length: 81 }, (_, i) => raw?.[i] ?? 0);
+}
+
+export function normalizeUltimateMinis(raw: MiniStatus[] | undefined): MiniStatus[] {
+  return Array.from({ length: 9 }, (_, i) => raw?.[i] ?? 0);
+}
+
 export function playUltimateMove(
   state: UltimateGameState,
   playerId: string,
@@ -62,19 +70,23 @@ export function playUltimateMove(
   cellIdx: number
 ): UltimateGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.rotationOrder[state.currentTurn] !== playerId) return null;
+  const rotationOrder = state.rotationOrder || [];
+  if (rotationOrder[state.currentTurn] !== playerId) return null;
   if (boardIdx < 0 || boardIdx > 8 || cellIdx < 0 || cellIdx > 8) return null;
-  if (state.activeBoard !== null && state.activeBoard !== boardIdx) return null;
-  if (state.miniWinners[boardIdx] !== 0) return null;
+  const activeBoard = state.activeBoard ?? null;
+  const miniWinners = normalizeUltimateMinis(state.miniWinners);
+  const cells = normalizeUltimateCells(state.cells);
+  if (activeBoard !== null && activeBoard !== boardIdx) return null;
+  if (miniWinners[boardIdx] !== 0) return null;
 
   const flatIdx = boardIdx * 9 + cellIdx;
-  if (state.cells[flatIdx] !== 0) return null;
+  if (cells[flatIdx] !== 0) return null;
 
   const mark: CellMark = state.currentTurn === 0 ? 1 : 2;
-  const nextCells = [...state.cells];
+  const nextCells = [...cells];
   nextCells[flatIdx] = mark;
 
-  const nextMinis: MiniStatus[] = [...state.miniWinners];
+  const nextMinis: MiniStatus[] = [...miniWinners];
   const boardSlice = nextCells.slice(boardIdx * 9, boardIdx * 9 + 9);
   const miniWin = check3x3Winner(boardSlice);
   if (miniWin) {
@@ -89,12 +101,12 @@ export function playUltimateMove(
 
   let winnerId: string | 'tie' | null = null;
   if (metaWin) {
-    winnerId = state.rotationOrder[metaWin.winner - 1];
+    winnerId = rotationOrder[metaWin.winner - 1];
   } else if (allMinisDone) {
     const p1Boards = nextMinis.filter((m) => m === 1).length;
     const p2Boards = nextMinis.filter((m) => m === 2).length;
-    if (p1Boards > p2Boards) winnerId = state.rotationOrder[0];
-    else if (p2Boards > p1Boards) winnerId = state.rotationOrder[1];
+    if (p1Boards > p2Boards) winnerId = rotationOrder[0];
+    else if (p2Boards > p1Boards) winnerId = rotationOrder[1];
     else winnerId = 'tie';
   }
 
@@ -112,6 +124,7 @@ export function playUltimateMove(
 
   return {
     ...state,
+    rotationOrder,
     phase: finished ? 'finished' : 'playing',
     cells: nextCells,
     miniWinners: nextMinis,
@@ -131,10 +144,13 @@ export function pickUltimateBotMove(
   state: UltimateGameState,
   botId: string
 ): { boardIdx: number; cellIdx: number } | null {
+  const miniWinners = normalizeUltimateMinis(state.miniWinners);
+  const cells = normalizeUltimateCells(state.cells);
+  const activeBoard = state.activeBoard ?? null;
   const validBoards =
-    state.activeBoard !== null
-      ? [state.activeBoard]
-      : state.miniWinners
+    activeBoard !== null
+      ? [activeBoard]
+      : miniWinners
           .map((m, idx) => (m === 0 ? idx : -1))
           .filter((idx) => idx !== -1);
 
@@ -144,7 +160,7 @@ export function pickUltimateBotMove(
 
   for (const bIdx of validBoards) {
     for (let cIdx = 0; cIdx < 9; cIdx += 1) {
-      if (state.cells[bIdx * 9 + cIdx] !== 0) continue;
+      if (cells[bIdx * 9 + cIdx] !== 0) continue;
       const sim = playUltimateMove(state, botId, bIdx, cIdx);
       if (!sim) continue;
 
@@ -156,7 +172,7 @@ export function pickUltimateBotMove(
       if (sim.activeBoard === null) score -= 12;
 
       // Check if move blocks opponent from winning this mini-board immediately
-      const oppBoardSlice = [...state.cells.slice(bIdx * 9, bIdx * 9 + 9)];
+      const oppBoardSlice = [...cells.slice(bIdx * 9, bIdx * 9 + 9)];
       oppBoardSlice[cIdx] = oppMark;
       if (check3x3Winner(oppBoardSlice)?.winner === oppMark) score += 28;
 

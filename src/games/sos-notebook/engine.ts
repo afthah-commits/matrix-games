@@ -135,16 +135,19 @@ export function applySosMove(
   letter: SosLetter
 ): SosMoveResult | null {
   if (state.phase !== 'playing') return null;
-  if (state.activePlayerIds[state.currentTurnIndex] !== playerId) return null;
+  const activePlayerIds = state.activePlayerIds || [];
+  if (activePlayerIds.length === 0) return null;
+  if (activePlayerIds[state.currentTurnIndex] !== playerId) return null;
 
   const key = `${r}:${c}`;
-  if (state.cells?.[key]) return null;
+  const currentCells = state.cells || {};
+  if (currentCells[key]) return null;
 
   const nextCells: Record<string, SosCell> = {
-    ...(state.cells || {}),
+    ...currentCells,
     [key]: { letter, playerId },
   };
-  const colorHex = state.playerMeta[playerId]?.penColor ?? '#1D4E89';
+  const colorHex = state.playerMeta?.[playerId]?.penColor ?? '#1D4E89';
   const existingLines = state.lines || [];
   const newLines = findNewSosLines(
     r,
@@ -163,7 +166,7 @@ export function applySosMove(
   const nextTurnIndex =
     linesFormed > 0 || finished
       ? state.currentTurnIndex
-      : (state.currentTurnIndex + 1) % state.activePlayerIds.length;
+      : (state.currentTurnIndex + 1) % activePlayerIds.length;
 
   const nextTurnEndsAt =
     !finished && state.settings.turnSeconds > 0
@@ -173,6 +176,7 @@ export function applySosMove(
   return {
     nextState: {
       ...state,
+      activePlayerIds,
       phase: finished ? 'finished' : 'playing',
       cells: nextCells,
       lines: [...existingLines, ...newLines],
