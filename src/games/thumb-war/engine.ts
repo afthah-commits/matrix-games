@@ -56,19 +56,20 @@ export function applyThumbDodge(
   now = Date.now()
 ): ThumbWarGameState | null {
   if (state.phase !== 'duel') return null;
-  const [p1, p2] = state.rotationOrder;
+  const [p1 = '', p2 = ''] = state.rotationOrder || [];
   if (playerId !== p1 && playerId !== p2) return null;
 
-  const currPosture = getEffectivePosture(state.thumbs[playerId], now);
+  const thumbs = state.thumbs || {};
+  const currPosture = getEffectivePosture(thumbs[playerId], now);
   if (currPosture === 'exposed') return null;
 
   return {
     ...state,
     thumbs: {
-      ...state.thumbs,
+      ...thumbs,
       [playerId]: { posture: 'dodging', postureUntil: now + 1150 },
     },
-    statusBanner: `${playerName} popped up to dodge!`,
+    statusBanner: `${playerName} ഒഴിഞ്ഞുമാറി! ⚡`,
   };
 }
 
@@ -79,14 +80,15 @@ export function applyThumbStrike(
   now = Date.now()
 ): { nextState: ThumbWarGameState; outcome: 'pinned' | 'whiff' } | null {
   if (state.phase !== 'duel') return null;
-  const [p1, p2] = state.rotationOrder;
+  const [p1 = '', p2 = ''] = state.rotationOrder || [];
   if (strikerId !== p1 && strikerId !== p2) return null;
 
-  const strikerPosture = getEffectivePosture(state.thumbs[strikerId], now);
+  const thumbs = state.thumbs || {};
+  const strikerPosture = getEffectivePosture(thumbs[strikerId], now);
   if (strikerPosture === 'exposed') return null;
 
   const targetId = strikerId === p1 ? p2 : p1;
-  const targetPosture = getEffectivePosture(state.thumbs[targetId], now);
+  const targetPosture = getEffectivePosture(thumbs[targetId], now);
 
   if (targetPosture === 'dodging') {
     return {
@@ -94,10 +96,10 @@ export function applyThumbStrike(
       nextState: {
         ...state,
         thumbs: {
-          ...state.thumbs,
+          ...thumbs,
           [strikerId]: { posture: 'exposed', postureUntil: now + 950 },
         },
-        statusBanner: `${strikerName} whiffed! Exposed for a counter-pin!`,
+        statusBanner: `${strikerName} അടിയ്ക്ക് ലക്ഷ്യം തെറ്റി! തിരിച്ചടിക്കാൻ അവസരം!`,
       },
     };
   }
@@ -116,7 +118,7 @@ export function applyThumbStrike(
         [strikerId]: { posture: 'pinning', postureUntil: 0 },
         [targetId]: { posture: 'pinned', postureUntil: 0 },
       },
-      statusBanner: `🔥 ${strikerName} landed a PIN! Count 1... 2... 3...!`,
+      statusBanner: `🔥 ${strikerName} അമർത്തി! 1... 2... 3...!`,
     },
   };
 }
@@ -127,10 +129,10 @@ export function applyThumbEscapeTap(
   pinnedName: string
 ): ThumbWarGameState | null {
   if (state.phase !== 'pin-hold' || state.pinnedId !== playerId) return null;
-  const nextProgress = Math.min(100, state.escapeProgress + 18);
+  const nextProgress = Math.min(100, (state.escapeProgress || 0) + 18);
 
   if (nextProgress >= 100) {
-    const [p1, p2] = state.rotationOrder;
+    const [p1 = '', p2 = ''] = state.rotationOrder || [];
     return {
       ...state,
       phase: 'duel',
@@ -143,7 +145,7 @@ export function applyThumbEscapeTap(
         [p1]: { posture: 'ready', postureUntil: 0 },
         [p2]: { posture: 'ready', postureUntil: 0 },
       },
-      statusBanner: `💨 ${pinnedName} BROKE FREE! Back in the duel!`,
+      statusBanner: `💨 ${pinnedName} കുതറി മാറി! വീണ്ടും യുദ്ധം!`,
     };
   }
 
@@ -158,10 +160,10 @@ export function resolvePinWin(
   pinnerName: string
 ): ThumbWarGameState {
   if (state.phase !== 'pin-hold' || !state.pinnerId) return state;
-  const [p1] = state.rotationOrder;
+  const [p1 = ''] = state.rotationOrder || [];
   const p1Won = state.pinnerId === p1;
-  const nextP1Wins = state.p1Wins + (p1Won ? 1 : 0);
-  const nextP2Wins = state.p2Wins + (p1Won ? 0 : 1);
+  const nextP1Wins = (state.p1Wins || 0) + (p1Won ? 1 : 0);
+  const nextP2Wins = (state.p2Wins || 0) + (p1Won ? 0 : 1);
   const needed = state.settings.bestOf === 3 ? 2 : 1;
   const matchOver = nextP1Wins >= needed || nextP2Wins >= needed;
 
@@ -172,6 +174,6 @@ export function resolvePinWin(
     p2Wins: nextP2Wins,
     lastRoundWinner: state.pinnerId,
     matchWinner: matchOver ? state.pinnerId : null,
-    statusBanner: `☝️ 1... 2... 3... PINNED! ${pinnerName} takes the round!`,
+    statusBanner: `☝️ 1... 2... 3... PIN! 🏆 ${pinnerName} റൗണ്ട് നേടി!`,
   };
 }

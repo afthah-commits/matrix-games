@@ -177,6 +177,14 @@ export function spawnShotProjectiles(
   ];
 }
 
+export function normalizeHeightMap(raw: number[] | undefined): number[] {
+  const expectedLen = Math.floor(WORLD_W / TERRAIN_STEP) + 1;
+  if (!raw || raw.length === 0) {
+    return Array.from({ length: expectedLen }, () => 250);
+  }
+  return Array.from({ length: expectedLen }, (_, i) => raw[i] ?? 250);
+}
+
 export function resolveTankShotOutcome(
   state: PocketTanksGameState,
   finalHeightMap: number[],
@@ -187,13 +195,20 @@ export function resolveTankShotOutcome(
   ammo: TankAmmoType,
   playerNames: Record<string, string>
 ): PocketTanksGameState {
-  const [p0, p1] = state.rotationOrder;
+  const rotationOrder = state.rotationOrder || [];
+  const [p0 = '', p1 = ''] = rotationOrder;
+  const normMap = normalizeHeightMap(finalHeightMap);
   const nextTanks: Record<string, TankState> = {};
-  for (const [id, t] of Object.entries(state.tanks)) {
+  for (const [id, t] of Object.entries(state.tanks || {})) {
     nextTanks[id] = {
       ...t,
-      y: getTerrainY(finalHeightMap, t.x),
-      ammoCounts: { ...t.ammoCounts },
+      y: getTerrainY(normMap, t.x),
+      ammoCounts: {
+        standard: t.ammoCounts?.standard ?? 99,
+        triple: t.ammoCounts?.triple ?? 0,
+        mega: t.ammoCounts?.mega ?? 0,
+        bouncer: t.ammoCounts?.bouncer ?? 0,
+      },
     };
   }
 
@@ -212,6 +227,7 @@ export function resolveTankShotOutcome(
     const meta = AMMO_META[imp.ammo];
     for (const id of [p0, p1]) {
       const t = nextTanks[id];
+      if (!t) continue;
       const d = Math.hypot(t.x - imp.x, t.y - 8 - imp.y);
       if (d <= meta.blastR) {
         const dmg = Math.max(4, Math.round(meta.maxDmg * (1 - d / (meta.blastR * 1.15))));
@@ -224,29 +240,29 @@ export function resolveTankShotOutcome(
   const t0 = nextTanks[p0];
   const t1 = nextTanks[p1];
   const bothOutOfShots =
-    t0.shotsFired >= state.settings.shotsPerPlayer &&
-    t1.shotsFired >= state.settings.shotsPerPlayer;
+    (t0?.shotsFired ?? 0) >= state.settings.shotsPerPlayer &&
+    (t1?.shotsFired ?? 0) >= state.settings.shotsPerPlayer;
 
-  if (t0.hp <= 0 || t1.hp <= 0 || bothOutOfShots) {
+  if ((t0?.hp ?? 0) <= 0 || (t1?.hp ?? 0) <= 0 || bothOutOfShots) {
     let winnerId: string | 'tie' = 'tie';
-    if (t0.hp !== t1.hp) winnerId = t0.hp > t1.hp ? p0 : p1;
-    const nextMatchScores = { ...state.matchScores };
+    if ((t0?.hp ?? 0) !== (t1?.hp ?? 0)) winnerId = (t0?.hp ?? 0) > (t1?.hp ?? 0) ? p0 : p1;
+    const nextMatchScores = { ...(state.matchScores || {}) };
     if (winnerId !== 'tie') {
       nextMatchScores[winnerId] = (nextMatchScores[winnerId] ?? 0) + 1;
     }
-    const wName = winnerId === 'tie' ? 'Draw' : (playerNames[winnerId] ?? 'Winner');
+    const wName = winnerId === 'tie' ? 'സമനില' : (playerNames[winnerId] ?? 'Winner');
     return {
       ...state,
       phase: 'finished',
-      heightMap: finalHeightMap,
+      heightMap: normMap,
       tanks: nextTanks,
       pendingShot: null,
       winnerId,
       matchScores: nextMatchScores,
       lastAction:
         winnerId === 'tie'
-          ? 'All shells spent — Artillery Draw!'
-          : `💥 Victory! ${wName} wins the artillery duel!`,
+          ? 'ഷെല്ലുകൾ തീർന്നു — സമനില!'
+          : `💥 വിജയം! ${wName} ടാങ്ക് യുദ്ധം ജയിച്ചു!`,
     };
   }
 
@@ -257,15 +273,15 @@ export function resolveTankShotOutcome(
   return {
     ...state,
     phase: 'aim',
-    heightMap: finalHeightMap,
+    heightMap: normMap,
     tanks: nextTanks,
     currentTurnIdx: nextIdx,
     wind: nextWindValue(state.settings.windMode),
     pendingShot: null,
     lastAction:
       totalEnemyDmg > 0
-        ? `💥 Direct Hit! ${shooterName} dealt ${totalEnemyDmg} dmg — ${nextName}'s turn!`
-        : `${shooterName} missed — ${nextName}'s turn!`,
+        ? `💥 നേരിട്ടുള്ള ഹിറ്റ്! ${shooterName} -${totalEnemyDmg} HP — ഇനി ${nextName}`
+        : `${shooterName} മിസ്സായി — ഇനി ${nextName}-ന്റെ ഊഴം`,
   };
 }
 
@@ -274,10 +290,13 @@ export function pickTankBotShot(state: PocketTanksGameState): {
   power: number;
   ammo: TankAmmoType;
 } {
-  const shooterId = state.rotationOrder[state.currentTurnIdx];
-  const oppId = state.rotationOrder[state.currentTurnIdx === 0 ? 1 : 0];
-  const shooter = state.tanks[shooterId];
-  const target = state.tanks[oppId];
+  const rotationOrder = state.rotationOrder || [];
+  const heightMap = normalizeHeightMap(state.heightMap);
+  const shooterId = rotationOrder[state.currentTurnIdx];
+  const oppId = rotationOrder[state.currentTurnIdx === 0 ? 1 : 0];
+  const shooter = state.tanks?.[shooterId];
+  const target = state.tanks?.[oppId];
+  if (!shooter || !target) return { angleDeg: 135, power: 65, ammo: 'standard' };
 
   const isRightSide = shooter.x > target.x;
   const minAng = isRightSide ? 110 : 20;
@@ -301,7 +320,7 @@ export function pickTankBotShot(state: PocketTanksGameState): {
         x += vx * dt;
         y += vy * dt;
         if (x < 0 || x > WORLD_W || y > WORLD_H) break;
-        if (y >= getTerrainY(state.heightMap, x)) {
+        if (y >= getTerrainY(heightMap, x)) {
           const d = Math.hypot(x - target.x, y - target.y);
           if (d < bestDist) {
             bestDist = d;

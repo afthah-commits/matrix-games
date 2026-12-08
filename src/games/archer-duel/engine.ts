@@ -85,11 +85,12 @@ export function resolveArcherImpact(
   hitType: 'head' | 'body' | 'shield' | 'miss',
   playerNames: Record<string, string>
 ): ArcherGameState {
-  const [p0, p1] = state.rotationOrder;
+  const rotationOrder = state.rotationOrder || [];
+  const [p0 = '', p1 = ''] = rotationOrder;
   const oppId = shooterId === p0 ? p1 : p0;
   const nextFighters: Record<string, ArcherFighter> = {
-    [p0]: { ...state.fighters[p0] },
-    [p1]: { ...state.fighters[p1] },
+    ...(state.fighters?.[p0] ? { [p0]: { ...state.fighters[p0] } } : {}),
+    ...(state.fighters?.[p1] ? { [p1]: { ...state.fighters[p1] } } : {}),
   };
   const target = nextFighters[oppId];
 
@@ -97,17 +98,16 @@ export function resolveArcherImpact(
   if (hitType === 'head') dmg = 42;
   else if (hitType === 'body') dmg = 26;
   else if (hitType === 'shield') {
-    const absorbed = Math.min(target.shieldHp, 18);
-    target.shieldHp -= absorbed;
+    const absorbed = Math.min(target?.shieldHp ?? 0, 18);
+    if (target) target.shieldHp -= absorbed;
     dmg = 12;
   }
 
-  target.hp = Math.max(0, target.hp - dmg);
+  if (target) target.hp = Math.max(0, (target.hp ?? 0) - dmg);
   const shooterName = playerNames[shooterId] ?? 'Archer';
-  const oppName = playerNames[oppId] ?? 'Opponent';
 
-  if (target.hp <= 0) {
-    const nextMatchScores = { ...state.matchScores };
+  if (target && target.hp <= 0) {
+    const nextMatchScores = { ...(state.matchScores || {}) };
     nextMatchScores[shooterId] = (nextMatchScores[shooterId] ?? 0) + 1;
     return {
       ...state,
@@ -116,7 +116,7 @@ export function resolveArcherImpact(
       pendingShot: null,
       winnerId: shooterId,
       matchScores: nextMatchScores,
-      lastAction: `🏹 Bullseye! ${shooterName} defeated ${oppName}!`,
+      lastAction: `🏹 Bullseye! ${shooterName} ജയിച്ചു!`,
     };
   }
 
@@ -124,12 +124,12 @@ export function resolveArcherImpact(
   const nextName = playerNames[nextIdx === 0 ? p0 : p1] ?? 'Opponent';
   const hitLabel =
     hitType === 'head'
-      ? `🎯 HEADSHOT (-${dmg} HP)!`
+      ? `🎯 ഹെഡ്‌ഷോട്ട് (-${dmg} HP)!`
       : hitType === 'body'
-        ? `🏹 Direct Hit (-${dmg} HP)!`
+        ? `🏹 നേരിട്ടുള്ള ഏറ് (-${dmg} HP)!`
         : hitType === 'shield'
-          ? `🛡️ Shield Hit (-${dmg} HP)!`
-          : `${shooterName} missed!`;
+          ? `🛡️ ഷീൽഡിൽ തട്ടി (-${dmg} HP)!`
+          : `${shooterName} മിസ്സായി!`;
 
   return {
     ...state,
@@ -138,7 +138,7 @@ export function resolveArcherImpact(
     currentTurnIdx: nextIdx,
     wind: nextWind(state.settings.windEnabled),
     pendingShot: null,
-    lastAction: `${hitLabel} ${nextName}'s turn!`,
+    lastAction: `${hitLabel} ഇനി ${nextName}-ന്റെ ഊഴം!`,
   };
 }
 
@@ -146,10 +146,12 @@ export function pickArcherBotShot(state: ArcherGameState): {
   angleDeg: number;
   power: number;
 } {
-  const shooterId = state.rotationOrder[state.currentTurnIdx];
-  const oppId = state.rotationOrder[state.currentTurnIdx === 0 ? 1 : 0];
-  const s = state.fighters[shooterId];
-  const t = state.fighters[oppId];
+  const rotationOrder = state.rotationOrder || [];
+  const shooterId = rotationOrder[state.currentTurnIdx];
+  const oppId = rotationOrder[state.currentTurnIdx === 0 ? 1 : 0];
+  const s = state.fighters?.[shooterId];
+  const t = state.fighters?.[oppId];
+  if (!s || !t) return { angleDeg: 140, power: 70 };
 
   const facingLeft = s.x > t.x;
   const minAng = facingLeft ? 115 : 18;
