@@ -185,13 +185,15 @@ export function pickMemoryBotCard(state: MemoryGameState): number | null {
 
   // If 1 card is already flipped, look up its pair in memory
   if (flipped.length === 1) {
-    const targetCard = state.cards[state.flippedIndices[0]];
-    const rememberedMatch = unmatched.find((c) => memory[c.index] === targetCard.pairId);
+    const targetCard = (state.cards || [])[flipped[0]];
+    const rememberedMatch = targetCard
+      ? unmatched.find((c) => memory[c.index] === targetCard.pairId)
+      : undefined;
     if (rememberedMatch) return rememberedMatch.index;
   }
 
   // If 0 cards flipped, check if memory holds any known matching pair
-  if (state.flippedIndices.length === 0) {
+  if (flipped.length === 0) {
     const byPair = new Map<string, number[]>();
     unmatched.forEach((c) => {
       const remembered = memory[c.index];

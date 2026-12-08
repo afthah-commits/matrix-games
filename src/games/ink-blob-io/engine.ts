@@ -128,15 +128,15 @@ export function stepInkBlobPhysics(
   dt: number,
   now: number
 ): { nextState: InkBlobGameState; events: InkStepEvents } {
-  const cells = state.cells.map((c) => ({ ...c }));
-  const foods = [...state.foods];
-  const lastSplitSeq = { ...state.lastSplitSeq };
-  const respawnAt = { ...state.respawnAt };
-  const bonusPoints = { ...state.bonusPoints };
+  const cells = (state.cells || []).map((c) => ({ ...c }));
+  const foods = [...(state.foods || [])];
+  const lastSplitSeq = { ...(state.lastSplitSeq || {}) };
+  const respawnAt = { ...(state.respawnAt || {}) };
+  const bonusPoints = { ...(state.bonusPoints || {}) };
   const events: InkStepEvents = { eatenEvents: [], virusBursts: [] };
 
   // Respawn dead players after brief delay
-  for (const pid of state.playerOrder) {
+  for (const pid of state.playerOrder || []) {
     const owned = cells.filter((c) => c.ownerId === pid);
     if (owned.length === 0) {
       if ((respawnAt[pid] ?? 0) === 0) {

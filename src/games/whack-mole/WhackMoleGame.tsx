@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Clock } from 'lucide-react';
+import { Clock, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacin
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import { createInitialWhackState } from './engine';
 import type { BurrowEntity, WhackGameState } from './types';
@@ -25,6 +27,7 @@ const ENTITY_META: Record<
 export function WhackMoleGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as WhackGameState | null | undefined;
   const [holes, setHoles] = useState<BurrowEntity[]>(() =>
@@ -32,6 +35,8 @@ export function WhackMoleGame(_props: GameComponentProps) {
   );
   const [secondsLeft, setSecondsLeft] = useState(45);
   const [myScore, setMyScore] = useState(0);
+  const [whackBanner, setWhackBanner] = useState('👹 +10 · 👑 +25 · 🪖 -15');
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const localScoreRef = useRef(0);
   const lastSyncRef = useRef(0);
 
@@ -81,7 +86,7 @@ export function WhackMoleGame(_props: GameComponentProps) {
       void mutateRoomState<WhackGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextScores = { ...gs.scores };
+        const nextScores = { ...(gs.scores || {}) };
         for (const bot of dueBots) {
           const delta = Math.random() < 0.1 ? -10 : 10 + (Math.random() < 0.2 ? 15 : 0);
           nextScores[bot.id] = Math.max(0, (nextScores[bot.id] ?? 0) + delta);
@@ -122,7 +127,7 @@ export function WhackMoleGame(_props: GameComponentProps) {
         void mutateRoomState<WhackGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'playing') return null;
-          const nextScores = { ...gs.scores, [profile.id]: localScoreRef.current };
+          const nextScores = { ...(gs.scores || {}), [profile.id]: localScoreRef.current };
           return {
             ...curr,
             players: syncScoresToRoom(curr.players, nextScores),
@@ -144,8 +149,15 @@ export function WhackMoleGame(_props: GameComponentProps) {
     if (ent === 'none') return;
 
     const meta = ENTITY_META[ent];
-    if (meta.pts < 0) sound.playBombSplat();
-    else sound.playPop();
+    if (meta.pts < 0) {
+      sound.playBombSplat();
+      navigator.vibrate?.(45);
+      setWhackBanner('🪖 അയ്യോ! ഹെൽമറ്റ് -15');
+    } else {
+      sound.playPop();
+      navigator.vibrate?.(25);
+      setWhackBanner(ent === 'golden' ? '👑 ഗോൾഡൻ മോൾ! +25 ✨' : '👹 കൃത്യം! +10');
+    }
 
     setHoles((prev) => prev.map((v, i) => (i === idx ? 'none' : v)));
     localScoreRef.current = Math.max(0, localScoreRef.current + meta.pts);
@@ -158,7 +170,7 @@ export function WhackMoleGame(_props: GameComponentProps) {
       void mutateRoomState<WhackGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextScores = { ...gs.scores, [profile.id]: sc };
+        const nextScores = { ...(gs.scores || {}), [profile.id]: sc };
         return {
           ...curr,
           players: syncScoresToRoom(curr.players, nextScores),
@@ -210,26 +222,42 @@ export function WhackMoleGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
-            Score: {myScore}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
+            സ്കോർ: {myScore}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            👹 +10 · 👑 +25 · 🪖 -15
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {whackBanner}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-extrabold text-[#1E3A5F]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
             <Clock className="h-3.5 w-3.5" /> {secondsLeft}s
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -237,18 +265,44 @@ export function WhackMoleGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center rounded-3xl border-2 border-[#2E6F40]/30 bg-[#E8F3EB] p-4 sm:p-6">
-            <div className="grid w-full max-w-[380px] grid-cols-3 gap-3 sm:gap-4">
+      {/* Live Rival Scores */}
+      <div className="flex flex-wrap gap-1.5">
+        {(gameState.playerOrder || []).map((pid) => {
+          const p = playersList.find((x) => x.id === pid);
+          const sc = (gameState.scores || {})[pid] ?? 0;
+          if (!p) return null;
+          return (
+            <span
+              key={pid}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                pid === profile.id
+                  ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40]'
+                  : 'border-[#E2DCD0] bg-[#FFFDF8] text-[#1E3A5F]'
+              }`}
+            >
+              <span className="max-w-[74px] truncate">{p.name}</span>
+              <span className="font-extrabold">{sc}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div
+            data-testid="whack-grid"
+            className={`paper-card flex w-full flex-col items-center rounded-3xl border-2 p-3 sm:p-5 ${theme.boardBg} ${theme.boardBorder}`}
+          >
+            <div className="grid w-full max-w-[290px] grid-cols-3 gap-2.5 sm:max-w-[370px] sm:gap-4">
               {holes.map((ent, idx) => {
                 const meta = ent !== 'none' ? ENTITY_META[ent] : null;
                 return (
                   <button
                     key={idx}
                     type="button"
+                    data-testid={`whack-hole-${idx}`}
                     onPointerDown={() => handleWhack(idx)}
-                    className={`flex aspect-square min-h-[84px] flex-col items-center justify-center rounded-full border-4 shadow-inner transition active:scale-90 ${
+                    className={`flex aspect-square min-h-[76px] touch-manipulation select-none flex-col items-center justify-center rounded-full border-4 shadow-inner transition active:scale-90 ${
                       meta
                         ? `${meta.ring} scale-105 shadow-md`
                         : 'border-[#5C3A21] bg-[#7C4A2D]/85'
@@ -269,11 +323,12 @@ export function WhackMoleGame(_props: GameComponentProps) {
               })}
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

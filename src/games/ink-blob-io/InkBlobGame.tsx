@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Clock, Split } from 'lucide-react';
+import { Clock, MessageSquare, Split } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -8,6 +9,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   IO_WORLD_H,
@@ -23,6 +25,11 @@ import type { BlobInput, InkBlobGameState } from './types';
 export function InkBlobGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as InkBlobGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,6 +45,7 @@ export function InkBlobGame(_props: GameComponentProps) {
   const [secondsLeft, setSecondsLeft] = useState(90);
   const [myMass, setMyMass] = useState(24);
   const [feedBanner, setFeedBanner] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const phase = gameState?.phase ?? null;
 
@@ -59,7 +67,7 @@ export function InkBlobGame(_props: GameComponentProps) {
     if (!isHost || !simStateRef.current) {
       simStateRef.current = gameState;
     }
-    inputsRef.current = { ...gameState.inputs };
+    inputsRef.current = { ...(gameState.inputs || {}) };
   }, [gameState, isHost]);
 
   useEffect(() => {
@@ -185,7 +193,7 @@ export function InkBlobGame(_props: GameComponentProps) {
 
       if (state && state.phase === 'playing') {
         setSecondsLeft(Math.max(0, Math.ceil((state.endsAt - now) / 1000)));
-        const ownedMass = state.cells
+        const ownedMass = (state.cells || [])
           .filter((c) => c.ownerId === profile.id)
           .reduce((acc, c) => acc + c.mass, 0);
         setMyMass(Math.round(ownedMass));
@@ -208,10 +216,12 @@ export function InkBlobGame(_props: GameComponentProps) {
           if (events.eatenEvents.length > 0) {
             const ev = events.eatenEvents[events.eatenEvents.length - 1];
             sound.playFruitEat();
-            setFeedBanner(`🫠 ${ev.eaterName} swallowed ${ev.victimName}!`);
+            navigator.vibrate?.(30);
+            setFeedBanner(`🫠 ${ev.eaterName} -> ${ev.victimName}-നെ വിഴുങ്ങി!`);
           }
           if (events.virusBursts.length > 0) {
             sound.playBombSplat();
+            navigator.vibrate?.(40);
           }
 
           const timeUp = now >= nextState.endsAt;
@@ -238,7 +248,7 @@ export function InkBlobGame(_props: GameComponentProps) {
         const ctx = canvas?.getContext('2d');
         const drawState = simStateRef.current;
         if (canvas && ctx && drawState) {
-          const myCells = drawState.cells.filter((c) => c.ownerId === profile.id);
+          const myCells = (drawState.cells || []).filter((c) => c.ownerId === profile.id);
           let camX = IO_WORLD_W / 2;
           let camY = IO_WORLD_H / 2;
           if (myCells.length > 0) {
@@ -250,14 +260,17 @@ export function InkBlobGame(_props: GameComponentProps) {
 
           ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
-          // School Graph-Paper background
-          ctx.fillStyle = '#FFFDF8';
+          // School Graph-Paper background themed by BoardTheme
+          const activeTheme = themeRef.current;
+          ctx.fillStyle = activeTheme.surfacePrimary;
           ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
           ctx.save();
           ctx.translate(-offsetX, -offsetY);
 
-          ctx.strokeStyle = '#E2E8F0';
+          ctx.save();
+          ctx.globalAlpha = 0.16;
+          ctx.strokeStyle = activeTheme.lineColor;
           ctx.lineWidth = 1;
           const startGx = Math.floor(offsetX / 40) * 40;
           const startGy = Math.floor(offsetY / 40) * 40;
@@ -273,6 +286,7 @@ export function InkBlobGame(_props: GameComponentProps) {
             ctx.lineTo(offsetX + VIEW_W, gy);
             ctx.stroke();
           }
+          ctx.restore();
 
           // World border
           ctx.strokeStyle = '#C84B31';
@@ -280,7 +294,7 @@ export function InkBlobGame(_props: GameComponentProps) {
           ctx.strokeRect(0, 0, IO_WORLD_W, IO_WORLD_H);
 
           // Food pellets
-          for (const f of drawState.foods) {
+          for (const f of drawState.foods || []) {
             if (
               f.x < offsetX - 15 ||
               f.x > offsetX + VIEW_W + 15 ||
@@ -296,7 +310,7 @@ export function InkBlobGame(_props: GameComponentProps) {
           }
 
           // Spiky ink-eraser viruses
-          for (const v of drawState.viruses) {
+          for (const v of drawState.viruses || []) {
             ctx.save();
             ctx.translate(v.x, v.y);
             ctx.beginPath();
@@ -319,7 +333,7 @@ export function InkBlobGame(_props: GameComponentProps) {
           }
 
           // Player blobs sorted by size (smallest drawn first)
-          const sortedCells = [...drawState.cells].sort((a, b) => a.mass - b.mass);
+          const sortedCells = [...(drawState.cells || [])].sort((a, b) => a.mass - b.mass);
           const wobbleT = perfNow / 240;
           for (const c of sortedCells) {
             const r = massToRadius(c.mass);
@@ -357,8 +371,8 @@ export function InkBlobGame(_props: GameComponentProps) {
           ctx.restore();
 
           // Top-Right Mini-Leaderboard Overlay
-          const leaders = [...drawState.playerOrder]
-            .sort((a, b) => (drawState.scores[b] ?? 0) - (drawState.scores[a] ?? 0))
+          const leaders = [...(drawState.playerOrder || [])]
+            .sort((a, b) => ((drawState.scores || {})[b] ?? 0) - ((drawState.scores || {})[a] ?? 0))
             .slice(0, 4);
           ctx.fillStyle = 'rgba(255, 253, 248, 0.88)';
           ctx.beginPath();
@@ -415,7 +429,11 @@ export function InkBlobGame(_props: GameComponentProps) {
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (phase !== 'playing') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events may lack pointer capture
+    }
     const pt = toViewCoords(e);
     joyOriginRef.current = pt;
     joyCurrRef.current = pt;
@@ -494,26 +512,42 @@ export function InkBlobGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#E8F3EB] px-2.5 py-1 text-xs font-extrabold text-[#2E6F40]">
-            Mass: {myMass}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-extrabold text-[#2E6F40] sm:text-xs">
+            ഭാരം: {myMass}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            {feedBanner || gameState.lastAction}
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {feedBanner || 'ചെറിയ കട്ടകൾ വിഴുങ്ങി വലുതാകൂ!'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-extrabold text-[#1E3A5F]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
             <Clock className="h-3.5 w-3.5" /> {secondsLeft}s
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -521,29 +555,53 @@ export function InkBlobGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center gap-3 p-2.5 sm:p-4">
+      {/* Live Blob Mass/Score Strip */}
+      <div className="flex flex-wrap gap-1.5">
+        {(gameState.playerOrder || []).map((pid) => {
+          const p = playersList.find((x) => x.id === pid);
+          const sc = (gameState.scores || {})[pid] ?? 0;
+          if (!p) return null;
+          return (
+            <span
+              key={pid}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                pid === profile.id
+                  ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40]'
+                  : 'border-[#E2DCD0] bg-[#FFFDF8] text-[#1E3A5F]'
+              }`}
+            >
+              <span className="max-w-[74px] truncate">{p.name}</span>
+              <span className="font-extrabold">{sc}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card flex w-full flex-col items-center gap-2 p-2 sm:gap-3 sm:p-4">
             <canvas
               ref={canvasRef}
+              data-testid="ink-blob-canvas"
               width={VIEW_W}
               height={VIEW_H}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="aspect-[4/3] w-full max-w-[560px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-crosshair"
+              className="aspect-[4/3] w-full max-w-[360px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none cursor-crosshair sm:max-w-[540px]"
             />
 
-            <div className="flex w-full max-w-[560px] items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-[#64748B]">
-                Drag anywhere to steer (or WASD). Reach Mass 36+ to SPLIT!
+            <div className="flex w-full max-w-[360px] items-center justify-between gap-2 sm:max-w-[540px] sm:gap-3">
+              <p className="text-[11px] font-semibold leading-tight text-[#64748B] sm:text-xs">
+                വലിച്ചു നീക്കൂ · 36+ ഭാരമായാൽ SPLIT ചെയ്യാം!
               </p>
               <button
                 type="button"
+                data-testid="ink-blob-split-btn"
                 disabled={myMass < 36}
                 onClick={triggerSplit}
-                className={`flex min-h-[56px] min-w-[130px] items-center justify-center gap-1.5 rounded-2xl px-4 py-2 font-display text-sm font-black text-white shadow-lg transition active:scale-95 ${
+                className={`flex min-h-[44px] min-w-[112px] shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-2xl px-3.5 py-1.5 font-display text-sm font-black text-white shadow-lg transition active:scale-95 sm:min-h-[54px] sm:min-w-[130px] ${
                   myMass >= 36
                     ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
                     : 'bg-slate-400'
@@ -554,11 +612,12 @@ export function InkBlobGame(_props: GameComponentProps) {
               </button>
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

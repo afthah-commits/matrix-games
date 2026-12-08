@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Eye, Shield } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import { ArrowLeft, Eye, MessageSquare, Shield } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -10,6 +11,7 @@ import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
 import { getAvatarMeta } from '../../utils/avatars';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import { MemoryGrid } from './components/MemoryGrid';
 import {
@@ -23,6 +25,9 @@ import type { MemoryGameState } from './types';
 export function MemoryGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const [matchBanner, setMatchBanner] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const gameState = room?.gameState as MemoryGameState | null | undefined;
 
@@ -101,11 +106,15 @@ export function MemoryGame(_props: GameComponentProps) {
 
       if (matchedFlag) {
         sound.playBoxClaim();
+        navigator.vibrate?.(30);
+        setMatchBanner('ജോഡി കണ്ടെത്തി! +1 🎉');
         if (finishedFlag) {
           confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
         }
       } else {
         sound.playFlipCard();
+        navigator.vibrate?.(10);
+        setMatchBanner('');
       }
     },
     [mutateRoomState, profile.id, sound]
@@ -154,42 +163,58 @@ export function MemoryGame(_props: GameComponentProps) {
 
   if (!room || !gameState) return null;
 
-  const activeTurnId = gameState.activePlayerIds[gameState.currentTurnIndex];
+  const activeIds = gameState.activePlayerIds || [];
+  const cards = gameState.cards || [];
+  const flippedIndices = gameState.flippedIndices || [];
+  const activeTurnId = activeIds[gameState.currentTurnIndex];
   const isMyTurn = gameState.phase === 'playing' && activeTurnId === profile.id;
   const activePlayer = room.players[activeTurnId];
-  const contestants = gameState.activePlayerIds
-    .map((id) => room.players[id])
-    .filter(Boolean);
+  const contestants = activeIds.map((id) => room.players[id]).filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.1)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Memory Flip ({gameState.settings.boardSize})
-            </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              {gameState.cards.filter((c) => c.matchedBy !== null).length / 2} /{' '}
-              {gameState.cards.length / 2} Pairs Found
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
+              മെമ്മറി ഫ്ലിപ്പ് · {cards.filter((c) => c.matchedBy !== null).length / 2}/
+              {cards.length / 2} ജോഡി
             </p>
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+            <Shield className="h-3.5 w-3.5" />
+            {room.code}
+          </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {gameState.phase === 'finished' ? (
@@ -200,26 +225,26 @@ export function MemoryGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {gameState.activePlayerIds.map((pid) => {
+        <div className="grid gap-3 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="space-y-2 sm:space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
+              {activeIds.map((pid) => {
                 const p = room.players[pid];
                 if (!p) return null;
                 const isTurn = pid === activeTurnId;
                 return (
                   <div
                     key={pid}
-                    className={`flex items-center justify-between rounded-2xl border-2 px-3 py-2 transition ${
+                    className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1 transition ${
                       isTurn
-                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433] -translate-y-0.5'
+                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_3px_0_#1E2433]'
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                     }`}
                   >
-                    <span className="truncate font-display text-xs font-bold text-[#1E2433]">
+                    <span className="truncate font-display text-[11px] font-bold text-[#1E2433] sm:text-xs">
                       {getAvatarMeta(p.avatar).emoji} {p.name}
                     </span>
-                    <span className="font-hand text-2xl font-bold text-[#2E6F40]">
+                    <span className="font-hand text-base font-bold text-[#2E6F40] sm:text-xl">
                       {gameState.pairScores?.[pid] ?? 0}
                     </span>
                   </div>
@@ -228,7 +253,7 @@ export function MemoryGame(_props: GameComponentProps) {
             </div>
 
             <div
-              className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-1.5 text-xs font-bold sm:rounded-2xl sm:py-2 sm:text-sm ${
                 gameState.phase === 'peek'
                   ? 'border-[#E5A93B] bg-[#FDF5E2] text-[#9B6B0D]'
                   : isMyTurn
@@ -239,28 +264,32 @@ export function MemoryGame(_props: GameComponentProps) {
               {gameState.phase === 'peek' ? (
                 <>
                   <Eye className="h-4 w-4" />
-                  Memorize the stickers! Flipping down in a moment...
+                  ഓർത്തു വയ്ക്കൂ... ഉടനെ മറിക്കും!
                 </>
+              ) : matchBanner ? (
+                matchBanner
               ) : isMyTurn ? (
-                '🃏 Your Turn! Flip two matching stickers for a bonus turn.'
+                '🃏 നിങ്ങളുടെ ഊഴം! ജോഡി കണ്ടെത്തൂ'
               ) : (
-                `⏳ ${activePlayer?.name}'s turn to flip...`
+                `⏳ ${activePlayer?.name} തിരിക്കുന്നു...`
               )}
             </div>
 
             <MemoryGrid
-              cards={gameState.cards}
+              cards={cards}
               boardSize={gameState.settings.boardSize}
-              flippedIndices={gameState.flippedIndices}
+              flippedIndices={flippedIndices}
               showAll={gameState.phase === 'peek'}
               canFlip={isMyTurn}
+              boardBg={theme.boardBg}
+              boardBorder={theme.boardBorder}
               onFlipCard={(idx) => handleFlip(idx)}
             />
 
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${drawerOpen ? 'block' : 'hidden'} space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

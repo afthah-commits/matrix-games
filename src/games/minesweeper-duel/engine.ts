@@ -90,12 +90,12 @@ export function revealMineCell(
   index: number
 ): MinesweeperGameState | null {
   if (state.phase !== 'playing') return null;
-  const [p1, p2] = state.rotationOrder;
+  const [p1, p2] = state.rotationOrder || [];
   const activeId = state.currentTurn === 0 ? p1 : p2;
   if (activeId !== playerId) return null;
 
   const size = state.settings.gridSize;
-  let cells = state.cells.map((c) => ({ ...c }));
+  let cells = (state.cells || []).map((c) => ({ ...c }));
   if (!cells[index] || cells[index].revealed) return null;
 
   // Protect very first click of the match
@@ -174,7 +174,7 @@ export function revealMineCell(
 
 export function pickMinesweeperBotCell(state: MinesweeperGameState): number | null {
   const size = state.settings.gridSize;
-  const cells = state.cells;
+  const cells = state.cells || [];
   const deducedBombs = new Set<number>();
   const deducedSafe = new Set<number>();
 
