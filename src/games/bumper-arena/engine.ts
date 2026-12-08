@@ -96,7 +96,7 @@ export function stepBumperPhysics(
   now: number
 ): { racers: Record<string, BumperRacer>; events: BumperStepEvents; nextArenaRadius: number } {
   const racers: Record<string, BumperRacer> = {};
-  for (const [id, r] of Object.entries(racersMap)) {
+  for (const [id, r] of Object.entries(racersMap || {})) {
     racers[id] = { ...r };
   }
 

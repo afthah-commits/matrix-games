@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Clock, Flame, Zap } from 'lucide-react';
+import { Clock, Flame, MessageSquare, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -8,6 +9,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   ARENA_CENTER,
@@ -30,6 +32,11 @@ interface Particle {
 export function BumperArenaGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as BumperGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -51,6 +58,7 @@ export function BumperArenaGame(_props: GameComponentProps) {
   const [secondsLeft, setSecondsLeft] = useState(120);
   const [dashReadyPct, setDashReadyPct] = useState(100);
   const [bannerText, setBannerText] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const phase = gameState?.phase ?? null;
 
@@ -71,14 +79,17 @@ export function BumperArenaGame(_props: GameComponentProps) {
   useEffect(() => {
     if (!gameState) return;
     latestGsRef.current = gameState;
+    const safeRacers = gameState.racers || {};
+    const safeInputs = gameState.inputs || {};
+    const safeRadius = gameState.arenaRadius ?? 236;
     if (!isHost) {
-      racersRef.current = { ...gameState.racers };
-      arenaRadiusRef.current = gameState.arenaRadius;
+      racersRef.current = { ...safeRacers };
+      arenaRadiusRef.current = safeRadius;
     } else if (Object.keys(racersRef.current).length === 0) {
-      racersRef.current = { ...gameState.racers };
-      arenaRadiusRef.current = gameState.arenaRadius;
+      racersRef.current = { ...safeRacers };
+      arenaRadiusRef.current = safeRadius;
     }
-    inputsRef.current = { ...gameState.inputs };
+    inputsRef.current = { ...safeInputs };
   }, [gameState, isHost]);
 
   useEffect(() => {
@@ -210,6 +221,7 @@ export function BumperArenaGame(_props: GameComponentProps) {
           for (const col of step.events.collisions) {
             shakeRef.current = Math.min(12, shakeRef.current + col.intensity);
             sound.playHockeyHit();
+            navigator.vibrate?.(25);
             for (let k = 0; k < 8; k++) {
               const a = Math.random() * Math.PI * 2;
               const sp = 60 + Math.random() * 140;
@@ -228,10 +240,11 @@ export function BumperArenaGame(_props: GameComponentProps) {
           for (const sp of step.events.splashes) {
             shakeRef.current = 12;
             sound.playCannonSplash();
+            navigator.vibrate?.(45);
             setBannerText(
               sp.killerName
-                ? `💦 ${sp.killerName} bumped ${sp.victimName} into the water!`
-                : `💦 ${sp.victimName} splashed out!`
+                ? `💦 ${sp.killerName} -> ${sp.victimName} പുറത്തായി! 💥`
+                : `💦 ${sp.victimName} പുറത്തായി! 💥`
             );
             for (let k = 0; k < 18; k++) {
               const a = Math.random() * Math.PI * 2;
@@ -334,12 +347,13 @@ export function BumperArenaGame(_props: GameComponentProps) {
         ctx.fillRect(-20, -20, ARENA_SIZE + 40, ARENA_SIZE + 40);
 
         // Courtyard floor
+        const activeTheme = themeRef.current;
         ctx.beginPath();
         ctx.arc(ARENA_CENTER, ARENA_CENTER, arenaRadiusRef.current, 0, Math.PI * 2);
-        ctx.fillStyle = '#E8DFC8';
+        ctx.fillStyle = activeTheme.surfacePrimary;
         ctx.fill();
         ctx.lineWidth = 8;
-        ctx.strokeStyle = '#9B6B0D';
+        ctx.strokeStyle = activeTheme.frameInner;
         ctx.stroke();
 
         // Inner Kerala ring markings
@@ -347,7 +361,7 @@ export function BumperArenaGame(_props: GameComponentProps) {
         ctx.arc(ARENA_CENTER, ARENA_CENTER, arenaRadiusRef.current * 0.52, 0, Math.PI * 2);
         ctx.setLineDash([8, 8]);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = '#2E6F40';
+        ctx.strokeStyle = activeTheme.lineColor;
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -536,27 +550,43 @@ export function BumperArenaGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
             <Flame className="h-3.5 w-3.5 text-[#C84B31]" />
-            {gameState.settings.mode === 'royale' ? 'Shrinking Royale' : '3-Min Knockouts'}
+            {gameState.settings.mode === 'royale' ? 'റൊയാൽ' : 'റിംഗ്-ഔട്ട്'}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
             {bannerText || gameState.lastAction}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-extrabold text-[#1E3A5F]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
             <Clock className="h-3.5 w-3.5" /> {secondsLeft}s
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -564,29 +594,31 @@ export function BumperArenaGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card relative flex w-full flex-col items-center p-2.5 sm:p-4">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card relative flex w-full flex-col items-center p-2 sm:p-4">
             <canvas
               ref={canvasRef}
+              data-testid="bumper-canvas"
               width={ARENA_SIZE}
               height={ARENA_SIZE}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="aspect-square w-full max-w-[480px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-crosshair"
+              className="aspect-square w-full max-w-[310px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none cursor-crosshair sm:max-w-[460px]"
             />
 
-            <div className="mt-3 flex w-full max-w-[480px] items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-[#64748B]">
-                Touch &amp; drag anywhere on the arena to steer (or WASD / Arrows).
+            <div className="mt-2 flex w-full max-w-[310px] items-center justify-between gap-2 sm:mt-3 sm:max-w-[460px] sm:gap-3">
+              <p className="text-[11px] font-semibold leading-tight text-[#64748B] sm:text-xs">
+                വട്ടത്തിൽ വലിച്ചു തിരിക്കൂ · ബൂസ്റ്റ് അടിക്കൂ!
               </p>
               <button
                 type="button"
+                data-testid="bumper-boost-btn"
                 disabled={dashReadyPct < 100}
                 onClick={triggerDash}
-                className={`flex min-h-[56px] min-w-[130px] items-center justify-center gap-1.5 rounded-2xl px-4 py-2 font-display text-sm font-black text-white shadow-lg transition active:scale-95 ${
+                className={`flex min-h-[46px] min-w-[116px] shrink-0 items-center justify-center gap-1.5 rounded-2xl px-3.5 py-1.5 font-display text-sm font-black text-white shadow-lg transition active:scale-95 sm:min-h-[54px] sm:min-w-[130px] ${
                   dashReadyPct >= 100
                     ? 'bg-[#C84B31] hover:bg-[#B33D25]'
                     : 'bg-slate-400'
@@ -597,11 +629,12 @@ export function BumperArenaGame(_props: GameComponentProps) {
               </button>
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Shield, Timer } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MessageSquare, Shield, Timer } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -8,6 +9,7 @@ import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   ARENA_SIZE,
@@ -20,18 +22,20 @@ import type { Direction, SnakeBattleGameState } from './types';
 export function SnakeBattleGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as SnakeBattleGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const sendDirection = useCallback(
     async (dir: Direction) => {
       await mutateRoomState<SnakeBattleGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        if (!gs.snakes[profile.id]?.alive) return null;
+        if (!(gs.snakes || {})[profile.id]?.alive) return null;
         return {
           ...curr,
           gameState: {
@@ -73,15 +77,21 @@ export function SnakeBattleGame(_props: GameComponentProps) {
         if (!gs || gs.phase !== 'playing') return null;
 
         const botDirs: Record<string, Direction> = {};
-        gs.activePlayerIds.forEach((pid) => {
-          if (curr.players[pid]?.isBot && gs.snakes[pid]?.alive) {
+        (gs.activePlayerIds || []).forEach((pid) => {
+          if (curr.players[pid]?.isBot && (gs.snakes || {})[pid]?.alive) {
             botDirs[pid] = pickSnakeBotDirection(gs, pid);
           }
         });
 
         const step = stepSnakeWorld(gs, botDirs);
-        if (step.ateFruit) sound.playFruitEat();
-        if (step.crashOccurred) sound.playEliminate();
+        if (step.ateFruit) {
+          sound.playFruitEat();
+          navigator.vibrate?.(20);
+        }
+        if (step.crashOccurred) {
+          sound.playEliminate();
+          navigator.vibrate?.(45);
+        }
 
         const nextPlayers: Record<string, Player> = { ...curr.players };
         if (step.nextState.phase === 'finished') {
@@ -136,10 +146,12 @@ export function SnakeBattleGame(_props: GameComponentProps) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Graph-paper fill
-    ctx.fillStyle = '#FFFDF8';
+    ctx.fillStyle = theme.surfacePrimary;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = 'rgba(29, 78, 137, 0.1)';
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.strokeStyle = theme.lineColor;
     ctx.lineWidth = 1;
     for (let i = 0; i <= ARENA_SIZE; i += 1) {
       ctx.beginPath();
@@ -152,12 +164,13 @@ export function SnakeBattleGame(_props: GameComponentProps) {
       ctx.lineTo(size, i * cell);
       ctx.stroke();
     }
+    ctx.restore();
 
     // Fruits
     ctx.font = `${Math.floor(cell * 0.85)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    gameState.fruits.forEach((f) => {
+    (gameState.fruits || []).forEach((f) => {
       ctx.fillText(
         f.kind === 'mango' ? '🥭' : '🍌',
         f.x * cell + cell / 2,
@@ -166,9 +179,9 @@ export function SnakeBattleGame(_props: GameComponentProps) {
     });
 
     // Snakes
-    Object.values(gameState.snakes).forEach((snake) => {
+    Object.values(gameState.snakes || {}).forEach((snake) => {
       if (!snake.alive) return;
-      snake.segments.forEach((seg, idx) => {
+      (snake.segments || []).forEach((seg, idx) => {
         const px = seg.x * cell + 2;
         const py = seg.y * cell + 2;
         const w = cell - 4;
@@ -180,7 +193,7 @@ export function SnakeBattleGame(_props: GameComponentProps) {
       });
       ctx.globalAlpha = 1;
     });
-  }, [gameState]);
+  }, [gameState, theme]);
 
   const handlePlayAgain = useCallback(async () => {
     if (!gameState) return;
@@ -209,7 +222,7 @@ export function SnakeBattleGame(_props: GameComponentProps) {
 
   if (!room || !gameState) return null;
 
-  const contestants = gameState.activePlayerIds
+  const contestants = (gameState.activePlayerIds || [])
     .map((id) => room.players[id])
     .filter(Boolean);
 
@@ -231,37 +244,53 @@ export function SnakeBattleGame(_props: GameComponentProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-3 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.1)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Snake Battle ({gameState.settings.mode === 'rush' ? 'Fruit Rush' : 'Last Standing'})
-            </p>
-          </div>
+          <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-sm">
+            {gameState.settings.mode === 'rush' ? 'മാങ്ങ പിടിക്കൂ 🥭' : 'അവസാന പാമ്പ് 🏆'}
+          </p>
         </div>
 
-        {gameState.phase === 'playing' && gameState.settings.mode === 'rush' ? (
-          <span className="inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#E7F0FA] px-3 font-display text-sm font-bold text-[#1D4E89]">
-            <Timer className="h-4 w-4" />
-            {secondsLeft}s
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
-            {room.code}
-          </span>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {gameState.phase === 'playing' && gameState.settings.mode === 'rush' ? (
+            <span className="inline-flex h-9 items-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#E7F0FA] px-2.5 font-display text-xs font-bold text-[#1D4E89] sm:text-sm">
+              <Timer className="h-3.5 w-3.5" />
+              {secondsLeft}s
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
+              <Shield className="h-3.5 w-3.5" />
+              {room.code}
+            </span>
+          )}
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#1E2433]/20 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {gameState.phase === 'finished' ? (
@@ -272,75 +301,84 @@ export function SnakeBattleGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {gameState.activePlayerIds.map((pid) => {
+        <div className="grid gap-2 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="space-y-1.5 sm:space-y-3">
+            <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 sm:gap-2">
+              {(gameState.activePlayerIds || []).map((pid) => {
                 const p = room.players[pid];
-                const s = gameState.snakes[pid];
+                const s = (gameState.snakes || {})[pid];
                 if (!p || !s) return null;
                 return (
                   <div
                     key={pid}
-                    className={`flex items-center justify-between rounded-2xl border-2 px-3 py-2 ${
+                    className={`flex items-center justify-between rounded-xl border-2 px-2 py-0.5 sm:px-2.5 sm:py-1 ${
                       s.alive ? 'border-[#1E2433]/20 bg-[#FFFDF8]' : 'border-[#1E2433]/10 bg-[#FAF7F0] opacity-50'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1">
                       <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full sm:h-3 sm:w-3"
                         style={{ backgroundColor: s.colorHex }}
                       />
-                      <span className="truncate font-display text-xs font-bold">{p.name}</span>
+                      <span className="truncate font-display text-[11px] font-bold sm:text-xs">
+                        {p.name}
+                      </span>
                     </div>
-                    <span className="font-hand text-lg font-bold text-[#2E6F40]">{s.score}</span>
+                    <span className="font-hand text-sm font-bold text-[#2E6F40] sm:text-lg">
+                      {s.score}
+                    </span>
                   </div>
                 );
               })}
             </div>
 
-            <div className="mx-auto w-full max-w-[400px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_8px_0_#1E2433]">
+            <div className="mx-auto w-full max-w-[255px] overflow-hidden rounded-3xl border-2 border-[#1E2433] shadow-[0_5px_0_#1E2433] sm:max-w-[380px]">
               <canvas
                 ref={canvasRef}
+                data-testid="snake-canvas"
                 onPointerDown={onSwipeStart}
                 onPointerUp={onSwipeEnd}
-                className="aspect-square w-full touch-none select-none"
+                className="aspect-square w-full touch-none overscroll-none select-none"
               />
             </div>
 
             {/* Mobile 4-Way D-Pad */}
-            <div className="mx-auto grid w-52 grid-cols-3 gap-2">
+            <div className="mx-auto grid w-44 grid-cols-3 gap-1 sm:w-52 sm:gap-2">
               <div />
               <button
                 type="button"
+                data-testid="snake-dir-UP"
                 aria-label="Move Up"
                 onClick={() => sendDirection('UP')}
-                className="btn-tactile flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433]"
+                className="btn-tactile flex min-h-[38px] items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433] sm:min-h-[50px] sm:rounded-2xl"
               >
                 <ArrowUp className="h-5 w-5" />
               </button>
               <div />
               <button
                 type="button"
+                data-testid="snake-dir-LEFT"
                 aria-label="Move Left"
                 onClick={() => sendDirection('LEFT')}
-                className="btn-tactile flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433]"
+                className="btn-tactile flex min-h-[38px] items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433] sm:min-h-[50px] sm:rounded-2xl"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
               <button
                 type="button"
+                data-testid="snake-dir-DOWN"
                 aria-label="Move Down"
                 onClick={() => sendDirection('DOWN')}
-                className="btn-tactile flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433]"
+                className="btn-tactile flex min-h-[38px] items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433] sm:min-h-[50px] sm:rounded-2xl"
               >
                 <ArrowDown className="h-5 w-5" />
               </button>
               <button
                 type="button"
+                data-testid="snake-dir-RIGHT"
                 aria-label="Move Right"
                 onClick={() => sendDirection('RIGHT')}
-                className="btn-tactile flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433]"
+                className="btn-tactile flex min-h-[38px] items-center justify-center rounded-xl border-2 border-[#1E2433] bg-[#FFFDF8] text-[#1E2433] sm:min-h-[50px] sm:rounded-2xl"
               >
                 <ArrowRight className="h-5 w-5" />
               </button>
@@ -349,7 +387,7 @@ export function SnakeBattleGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${drawerOpen ? 'block' : 'hidden'} space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Eye, Heart, RotateCcw, Users } from 'lucide-react';
+import { Eye, Heart, MessageSquare, RotateCcw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacin
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { rotateQueueForNextMatch } from '../hand-cricket/engine';
 import {
   BRICK_COLS,
@@ -23,6 +25,11 @@ import type { BrickBreakerGameState } from './types';
 export function BrickBreakerGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as BrickBreakerGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,6 +45,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
 
   const [myLives, setMyLives] = useState(3);
   const [myScore, setMyScore] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -57,8 +65,8 @@ export function BrickBreakerGame(_props: GameComponentProps) {
     }
   }, [phase, sound]);
 
-  const p0Id = gameState?.rotationOrder[0];
-  const p1Id = gameState?.rotationOrder[1];
+  const p0Id = gameState?.rotationOrder?.[0];
+  const p1Id = gameState?.rotationOrder?.[1];
   const isParticipant = profile.id === p0Id || profile.id === p1Id;
   const oppId = profile.id === p0Id ? p1Id : p0Id;
 
@@ -171,7 +179,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
         if (!gs || gs.phase !== 'playing') return null;
 
         const nextStats = {
-          ...gs.stats,
+          ...(gs.stats || {}),
           [profile.id]: {
             lives: curLives,
             score: curScore,
@@ -179,7 +187,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
             rowsCleared: clearedTotal,
           },
         };
-        const nextPenalties = { ...gs.penaltiesFor };
+        const nextPenalties = { ...(gs.penaltiesFor || {}) };
         if (rowsClearedDelta > 0) {
           nextPenalties[oppId] = (nextPenalties[oppId] ?? 0) + rowsClearedDelta;
         }
@@ -322,6 +330,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
             scoreRef.current += 15;
             setMyScore(scoreRef.current);
             sound.playFruitEat();
+            navigator.vibrate?.(15);
 
             if (!clearedRowSet.has(br.r)) {
               const rowAlive = bricksRef.current.some(
@@ -341,6 +350,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
           livesRef.current = Math.max(0, livesRef.current - 1);
           setMyLives(livesRef.current);
           sound.playEliminate();
+          navigator.vibrate?.(45);
           if (livesRef.current > 0) {
             b.x = paddleXRef.current;
             b.y = padY - 18;
@@ -358,8 +368,9 @@ export function BrickBreakerGame(_props: GameComponentProps) {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
+        const activeTheme = themeRef.current;
         ctx.clearRect(0, 0, BRICK_W, BRICK_H);
-        ctx.fillStyle = '#FFFDF8';
+        ctx.fillStyle = activeTheme.surfacePrimary;
         ctx.fillRect(0, 0, BRICK_W, BRICK_H);
 
         for (const br of bricksRef.current) {
@@ -373,7 +384,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
         }
 
         // Paddle
-        ctx.fillStyle = '#1E3A5F';
+        ctx.fillStyle = activeTheme.frameInner;
         ctx.beginPath();
         ctx.roundRect(paddleXRef.current - padW / 2, padY, padW, padH, 6);
         ctx.fill();
@@ -384,7 +395,7 @@ export function BrickBreakerGame(_props: GameComponentProps) {
         ctx.fillStyle = '#C84B31';
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = '#1E2433';
+        ctx.strokeStyle = activeTheme.lineColor;
         ctx.stroke();
       }
 
@@ -397,6 +408,13 @@ export function BrickBreakerGame(_props: GameComponentProps) {
 
   const handlePointerPaddle = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!isParticipant || phase !== 'playing') return;
+    if (e.type === 'pointerdown') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic events may lack pointer capture
+      }
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * BRICK_W;
     paddleXRef.current = x;
@@ -438,31 +456,47 @@ export function BrickBreakerGame(_props: GameComponentProps) {
   if (!room || !gameState) return null;
 
   const oppPlayer = oppId ? playerMap[oppId] : undefined;
-  const oppStats = oppId ? gameState.stats[oppId] : undefined;
+  const oppStats = oppId ? (gameState.stats || {})[oppId] : undefined;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FCEAEA] px-2.5 py-1 text-xs font-extrabold text-[#C84B31]">
+          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FCEAEA] px-2 py-0.5 text-xs font-extrabold text-[#C84B31]">
             <Heart className="h-3.5 w-3.5 fill-current" /> {myLives}
           </span>
           <span className="text-xs font-bold text-[#1E3A5F]">
-            Score: {myScore} · Rival Bricks: {oppStats?.bricksLeft ?? 0}
+            സ്കോർ: {myScore} · എതിരാളി: {oppStats?.bricksLeft ?? 0}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {!isParticipant && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2.5 py-1 text-[11px] font-bold text-[#9B6B0D]">
-              <Eye className="h-3.5 w-3.5" /> Spectator
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-bold text-[#9B6B0D]">
+              <Eye className="h-3 w-3" /> Spectator
             </span>
           )}
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -470,39 +504,40 @@ export function BrickBreakerGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center gap-2.5 p-3 sm:p-4">
-            <div className="flex w-full max-w-[380px] items-center justify-between text-xs font-bold text-[#64748B]">
-              <span>Drag to slide paddle!</span>
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card flex w-full flex-col items-center gap-1.5 p-2 sm:gap-2.5 sm:p-4">
+            <div className="flex w-full max-w-[285px] items-center justify-between text-[11px] font-bold text-[#64748B] sm:max-w-[360px] sm:text-xs">
+              <span>വലിച്ചു നീക്കൂ · കട്ട പൊട്ടിക്കൂ!</span>
               <span>
-                {oppPlayer?.name ?? 'Rival'}: {oppStats?.lives ?? 0} ❤️
+                {oppPlayer?.name ?? 'എതിരാളി'}: {oppStats?.lives ?? 0} ❤️
               </span>
             </div>
 
             <canvas
               ref={canvasRef}
+              data-testid="brick-canvas"
               width={BRICK_W}
               height={BRICK_H}
               onPointerDown={handlePointerPaddle}
               onPointerMove={handlePointerPaddle}
-              className="aspect-[360/420] w-full max-w-[380px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-ew-resize"
+              className="aspect-[360/420] w-full max-w-[285px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none cursor-ew-resize sm:max-w-[360px]"
             />
           </div>
 
           {gameState.phase === 'finished' && (
-            <div className="paper-card w-full space-y-3 border-2 border-[#2E6F40]/40 bg-[#F4FAF5] p-4 text-center">
-              <h3 className="font-display text-lg font-extrabold text-[#1E3A5F]">
+            <div className="paper-card w-full space-y-3 border-2 border-[#2E6F40]/40 bg-[#F4FAF5] p-3 text-center sm:p-4">
+              <h3 className="font-display text-base font-extrabold text-[#1E3A5F] sm:text-lg">
                 {gameState.lastAction}
               </h3>
 
               {isHost ? (
                 <div className="flex flex-wrap justify-center gap-2">
-                  {gameState.rotationOrder.length > 2 && (
+                  {(gameState.rotationOrder || []).length > 2 && (
                     <button
                       type="button"
                       onClick={() => void handleNextMatch(true)}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#2E6F40] px-4 py-2.5 text-xs font-extrabold text-white shadow"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#2E6F40] px-4 py-2 text-xs font-extrabold text-white shadow"
                     >
                       <Users className="h-4 w-4" /> Rotate Challenger
                     </button>
@@ -511,14 +546,14 @@ export function BrickBreakerGame(_props: GameComponentProps) {
                     type="button"
                     data-testid="instant-rematch-btn"
                     onClick={() => void handleNextMatch(false)}
-                    className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-extrabold text-white shadow"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2 text-xs font-extrabold text-white shadow"
                   >
                     <RotateCcw className="h-4 w-4" /> വീണ്ടും കളിക്കാം 🔁 (Rematch)
                   </button>
                   <button
                     type="button"
                     onClick={handleBackToLobby}
-                    className="min-h-[48px] rounded-2xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-xs font-bold text-[#475569]"
+                    className="min-h-[44px] rounded-2xl border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-bold text-[#475569]"
                   >
                     Back to Lobby
                   </button>
@@ -530,11 +565,12 @@ export function BrickBreakerGame(_props: GameComponentProps) {
               )}
             </div>
           )}
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

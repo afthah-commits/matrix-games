@@ -98,13 +98,15 @@ export function pickSnakeBotDirection(
   state: SnakeBattleGameState,
   botId: string
 ): Direction {
-  const snake = state.snakes[botId];
+  const snakes = state.snakes || {};
+  const fruits = state.fruits || [];
+  const snake = snakes[botId];
   if (!snake || !snake.alive) return 'RIGHT';
 
   const occupied = new Set<string>();
-  Object.values(state.snakes).forEach((s) => {
+  Object.values(snakes).forEach((s) => {
     if (!s.alive) return;
-    s.segments.forEach((seg) => occupied.add(`${seg.x}:${seg.y}`));
+    (s.segments || []).forEach((seg) => occupied.add(`${seg.x}:${seg.y}`));
   });
 
   const dirs: Direction[] = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
@@ -118,9 +120,9 @@ export function pickSnakeBotDirection(
   });
 
   if (validDirs.length === 0) return snake.dir;
-  if (state.fruits.length === 0) return validDirs[0];
+  if (fruits.length === 0) return validDirs[0];
 
-  const target = state.fruits[0];
+  const target = fruits[0];
   let bestDir = validDirs[0];
   let bestDist = Infinity;
 
@@ -148,18 +150,20 @@ export function stepSnakeWorld(
   let crashOccurred = false;
 
   const nextSnakes: Record<string, SnakeEntity> = {};
-  Object.entries(state.snakes).forEach(([pid, s]) => {
-    nextSnakes[pid] = { ...s, segments: s.segments.map((pt) => ({ ...pt })) };
+  Object.entries(state.snakes || {}).forEach(([pid, s]) => {
+    nextSnakes[pid] = { ...s, segments: (s.segments || []).map((pt) => ({ ...pt })) };
   });
 
-  let nextFruits = [...state.fruits];
+  const activeIds = state.activePlayerIds || [];
+  const dirMap = state.directions || {};
+  let nextFruits = [...(state.fruits || [])];
   const proposedHeads: Record<string, { point: GridPoint; dir: Direction; grow: boolean }> = {};
 
-  state.activePlayerIds.forEach((pid) => {
+  activeIds.forEach((pid) => {
     const snake = nextSnakes[pid];
     if (!snake || !snake.alive) return;
 
-    const requested = botDirs[pid] ?? state.directions[pid] ?? snake.dir;
+    const requested = botDirs[pid] ?? dirMap[pid] ?? snake.dir;
     const dir = isOppositeDirection(requested, snake.dir) ? snake.dir : requested;
     const head = stepPoint(snake.segments[0], dir);
     const hitFruitIdx = nextFruits.findIndex((f) => f.x === head.x && f.y === head.y);
@@ -183,7 +187,7 @@ export function stepSnakeWorld(
     segsToKeep.forEach((seg) => bodyOccupied.add(`${seg.x}:${seg.y}`));
   });
 
-  state.activePlayerIds.forEach((pid, idx) => {
+  activeIds.forEach((pid, idx) => {
     const snake = nextSnakes[pid];
     const prop = proposedHeads[pid];
     if (!snake || !snake.alive || !prop) return;
