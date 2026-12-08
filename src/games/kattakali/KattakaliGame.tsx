@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Flame, Shield, Timer } from 'lucide-react';
+import { ArrowLeft, Flame, MessageSquare, Shield, Timer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { BoardThemeButton } from '../../components/room/BoardThemeButton';
@@ -11,7 +11,6 @@ import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
-import { getAvatarMeta } from '../../utils/avatars';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import { KattakaliBoard } from './components/KattakaliBoard';
 import { applyKattakaliMove, createInitialKattakaliState, pickBotEdge } from './engine';
@@ -24,6 +23,7 @@ export function KattakaliGame(_props: GameComponentProps) {
 
   const gameState = room?.gameState as KattakaliGameState | null | undefined;
   const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [showDrawer, setShowDrawer] = useState(false);
   const lastEdgeCountRef = useRef<number>(0);
   const lastBoxCountRef = useRef<number>(0);
 
@@ -48,8 +48,10 @@ export function KattakaliGame(_props: GameComponentProps) {
     if (edgeCount > lastEdgeCountRef.current) {
       if (boxCount > lastBoxCountRef.current) {
         sound.playBoxClaim();
+        navigator.vibrate?.(35);
       } else {
         sound.playInkStroke();
+        navigator.vibrate?.(14);
       }
     }
 
@@ -185,31 +187,28 @@ export function KattakaliGame(_props: GameComponentProps) {
     .filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      {/* Sticky Compact Header */}
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Kattakali ({gameState.settings.gridSize}×{gameState.settings.gridSize})
-            </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
-              {remainingBoxes} box{remainingBoxes === 1 ? '' : 'es'} left
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              കട്ടകളി ({gameState.settings.gridSize}×{gameState.settings.gridSize}) &bull; {remainingBoxes} കട്ട ബാക്കി
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <BoardThemeButton
             themeId={themeId}
             theme={theme}
@@ -220,21 +219,33 @@ export function KattakaliGame(_props: GameComponentProps) {
           />
           {gameState.phase === 'playing' && gameState.settings.turnSeconds > 0 ? (
             <span
-              className={`inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-3 font-display text-sm font-bold ${
+              className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1E2433] px-2 font-display text-xs font-bold ${
                 secondsLeft <= 5
                   ? 'animate-pulse bg-[#D95D39] text-white'
                   : 'bg-[#E7F0FA] text-[#1D4E89]'
               }`}
             >
-              <Timer className="h-4 w-4" />
+              <Timer className="h-3.5 w-3.5" />
               {secondsLeft}s
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-              <Shield className="h-4 w-4" />
+            <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+              <Shield className="h-3.5 w-3.5" />
               {room.code}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
         </div>
       </div>
 
@@ -246,44 +257,38 @@ export function KattakaliGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-2 sm:space-y-3.5">
             {/* Live Player Box Score Strip */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-4 gap-1 sm:gap-2">
               {gameState.activePlayerIds.map((pid) => {
                 const p = room.players[pid];
                 const meta = gameState.playerMeta[pid];
                 if (!p || !meta) return null;
-                const avatar = getAvatarMeta(p.avatar);
                 const isTurn = pid === activeTurnId;
 
                 return (
                   <div
                     key={pid}
-                    className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2.5 transition ${
+                    className={`flex min-w-0 items-center justify-between gap-1 rounded-xl border-2 px-1.5 py-1 transition sm:rounded-2xl sm:px-3 sm:py-2 ${
                       isTurn
-                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433] -translate-y-0.5'
+                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_3px_0_#1E2433]'
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-1">
                       <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-hand text-lg font-bold text-white"
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-hand text-xs font-bold text-white sm:h-8 sm:w-8 sm:rounded-lg sm:text-lg"
                         style={{ backgroundColor: meta.pen.hex }}
                       >
                         {meta.initial}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-xs font-bold text-[#1E2433]">
-                          {avatar.emoji} {p.name}
-                        </p>
-                        <p className="text-[10px] font-semibold text-[#1E2433]/60">
-                          {isTurn ? 'Drawing...' : 'Waiting'}
-                        </p>
-                      </div>
+                      <p className="truncate font-display text-[10px] font-bold text-[#1E2433] sm:text-xs">
+                        {p.name}
+                      </p>
                     </div>
                     <span
-                      className="font-hand text-2xl font-bold"
+                      className="font-hand shrink-0 text-base font-bold sm:text-2xl"
                       style={{ color: meta.pen.hex }}
                     >
                       {boxCounts[pid] ?? 0}
@@ -295,21 +300,23 @@ export function KattakaliGame(_props: GameComponentProps) {
 
             {/* Turn Status Banner */}
             <div
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-4 py-2.5 text-sm font-bold ${
+              className={`flex flex-wrap items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-bold sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm ${
                 isMyTurn
                   ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#2E6F40]'
                   : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/80'
               }`}
             >
               <span>
-                {isMyTurn
-                  ? '✒️ Your Turn! Tap any dotted line to draw ink.'
-                  : `⏳ ${activePlayer?.name || 'Player'}'s turn to draw...`}
+                {gameState.streakCount > 0 && isMyTurn
+                  ? 'കട്ട പിടിച്ചു! ബോണസ് ഊഴം 🎉 — ഒരു വര കൂടി വരയ്ക്കൂ!'
+                  : isMyTurn
+                    ? '✒️ നിങ്ങളുടെ ഊഴം — വരയിൽ തൊടൂ!'
+                    : `⏳ ${activePlayer?.name || 'Player'} വരയ്ക്കുന്നു...`}
               </span>
               {gameState.streakCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2.5 py-0.5 text-xs font-bold text-[#9B6B0D]">
-                  <Flame className="h-3.5 w-3.5 text-[#D95D39]" />
-                  Bonus Turn Streak!
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-bold text-[#9B6B0D]">
+                  <Flame className="h-3 w-3 text-[#D95D39]" />
+                  ബോണസ് ഊഴം 🎉
                 </span>
               ) : null}
             </div>
@@ -324,7 +331,7 @@ export function KattakaliGame(_props: GameComponentProps) {
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { getCoordForStep, SAFE_COORDS } from '../engine';
 import type { AshtapadamGameState } from '../types';
 import type { BoardThemeId } from '../../../utils/boardThemes';
@@ -52,10 +51,11 @@ export function AshtapadamBoard({
 
   return (
     <div
+      data-testid="ashtapadam-board"
       data-board-theme={themeId}
-      className={`mx-auto w-full max-w-[460px] rounded-3xl border-2 p-3 shadow-[0_8px_0_#1E2433] sm:p-4 ${boardSurfaceClass}`}
+      className={`mx-auto w-full max-w-[268px] rounded-2xl border-2 p-2 shadow-[0_6px_0_#1E2433] sm:max-w-[440px] sm:rounded-3xl sm:p-4 ${boardSurfaceClass}`}
     >
-      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-5 gap-1 sm:gap-2">
         {Array.from({ length: 5 }).map((_, r) =>
           Array.from({ length: 5 }).map((__, c) => {
             const key = `${r}:${c}`;
@@ -66,7 +66,7 @@ export function AshtapadamBoard({
             return (
               <div
                 key={key}
-                className={`relative flex aspect-square min-h-[54px] flex-wrap items-center justify-center gap-1 rounded-xl border-2 p-1 ${
+                className={`relative flex aspect-square min-h-[46px] flex-wrap items-center justify-center gap-0.5 rounded-lg border-2 p-0.5 sm:min-h-[54px] sm:gap-1 sm:rounded-xl sm:p-1 ${
                   isGoal
                     ? 'border-[#9B6B0D] bg-[#FDF5E2]'
                     : isSafe
@@ -90,23 +90,23 @@ export function AshtapadamBoard({
                   const canMove = isMine && movableSet.has(item.tokenId);
 
                   return (
-                    <motion.button
+                    <button
                       key={`${item.playerId}-${item.tokenId}`}
                       type="button"
+                      data-movable={canMove ? 'true' : 'false'}
                       disabled={!canMove}
                       onClick={() => onMoveToken(item.tokenId)}
-                      animate={canMove ? { scale: [1, 1.15, 1] } : undefined}
-                      transition={
-                        canMove ? { duration: 0.9, repeat: Infinity } : undefined
-                      }
                       className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-sm sm:h-7 sm:w-7 ${
                         canMove ? 'ring-3 ring-[#E5A93B] cursor-pointer' : 'cursor-default'
                       }`}
                       style={{ backgroundColor: item.colorHex }}
                       title={`Token ${item.tokenId + 1} (Step ${item.step}/24)`}
                     >
-                      {item.tokenId + 1}
-                    </motion.button>
+                      {canMove ? (
+                        <span className="pointer-events-none absolute -inset-1 animate-ping rounded-full bg-[#E5A93B]/45" />
+                      ) : null}
+                      <span className="relative z-10">{item.tokenId + 1}</span>
+                    </button>
                   );
                 })}
               </div>

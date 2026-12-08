@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Shield } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Shield } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -19,6 +19,14 @@ import {
 } from './engine';
 import type { AnjamGameState } from './types';
 
+const STAGE_LABELS_ML: Record<number, string> = {
+  1: 'ഒന്നാം കല്ല്',
+  2: 'രണ്ടാം കല്ല്',
+  3: 'മൂന്നാം കല്ല്',
+  4: 'നാലാം കല്ല്',
+  5: 'അഞ്ചാം കല്ല് 🎯',
+};
+
 export function AnjamkalluGame(_props: GameComponentProps) {
   const { room, profile, isHost, mutateRoomState, resetScores } = useRoom();
   const { sound } = useSound();
@@ -27,12 +35,14 @@ export function AnjamkalluGame(_props: GameComponentProps) {
   const [airborne, setAirborne] = useState(false);
   const [airProgress, setAirProgress] = useState(0); // 0..1
   const [pickedPebbles, setPickedPebbles] = useState<number[]>([]);
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const handleSuccessCatch = useCallback(
     async (actor?: Player) => {
       const p = actor ?? room?.players?.[profile.id];
       if (!p) return;
       sound.playBoxClaim();
+      navigator.vibrate?.(30);
       setAirborne(false);
       setPickedPebbles([]);
 
@@ -71,6 +81,7 @@ export function AnjamkalluGame(_props: GameComponentProps) {
       const p = actor ?? room?.players?.[profile.id];
       if (!p) return;
       sound.playCatchMiss();
+      navigator.vibrate?.([45, 25, 45]);
       setAirborne(false);
       setPickedPebbles([]);
 
@@ -162,33 +173,47 @@ export function AnjamkalluGame(_props: GameComponentProps) {
   const arcHeightPct = airborne ? Math.sin(airProgress * Math.PI) * 100 : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Anjamkallu (Target: Stage {gameState.settings.maxStages})
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              അഞ്ചാംകല്ല് &bull; {STAGE_LABELS_ML[activeProg.stage] ?? `ഘട്ടം ${activeProg.stage}`}
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
+            <p className="truncate text-[11px] font-semibold text-[#2E6F40]">
               {gameState.statusBanner}
             </p>
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-          <Shield className="h-4 w-4" />
-          {room.code}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+            <Shield className="h-3.5 w-3.5" />
+            {room.code}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+        </div>
       </div>
 
       {gameState.phase === 'finished' ? (
@@ -199,10 +224,10 @@ export function AnjamkalluGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-2 sm:space-y-3.5">
             {/* Stage Progress Strip */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
               {gameState.activePlayerIds.map((pid) => {
                 const p = room.players[pid];
                 const pr = gameState.progress[pid] ?? { stage: 1, subStep: 0, points: 0 };
@@ -210,17 +235,17 @@ export function AnjamkalluGame(_props: GameComponentProps) {
                 return (
                   <div
                     key={pid}
-                    className={`rounded-2xl border-2 px-3 py-2 ${
+                    className={`flex items-center justify-between gap-1 rounded-xl border-2 px-2.5 py-1.5 sm:block sm:rounded-2xl sm:px-3 sm:py-2 ${
                       pid === activeId
-                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433]'
+                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_3px_0_#1E2433]'
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                     }`}
                   >
-                    <p className="truncate font-display text-xs font-bold text-[#1E2433]">
+                    <p className="truncate font-display text-[11px] font-bold text-[#1E2433] sm:text-xs">
                       {p.name}
                     </p>
-                    <p className="font-hand text-base font-bold text-[#D95D39]">
-                      Stage {pr.stage}/{gameState.settings.maxStages} ({pr.points} pts)
+                    <p className="font-hand shrink-0 text-sm font-bold text-[#D95D39] sm:text-base">
+                      ഘട്ടം {pr.stage}/{gameState.settings.maxStages} ({pr.points})
                     </p>
                   </div>
                 );
@@ -228,22 +253,27 @@ export function AnjamkalluGame(_props: GameComponentProps) {
             </div>
 
             {/* Laterite Courtyard Canvas */}
-            <div className="relative overflow-hidden rounded-3xl border-2 border-[#1E2433] bg-gradient-to-b from-[#E7F0FA] via-[#FAF7F0] to-[#E6B89C] p-5 shadow-[0_8px_0_#1E2433]">
-              <div className="flex items-center justify-between text-xs font-bold text-[#1E2433]/75">
-                <span>Stage {activeProg.stage}</span>
-                <span className="rounded-full bg-[#FFFDF8] px-3 py-1 text-[#D95D39]">
-                  Pick {requiredPicks} pebble{requiredPicks > 1 ? 's' : ''} &amp; Catch!
+            <div
+              data-testid="anjam-arena"
+              className="relative overflow-hidden rounded-2xl border-2 border-[#1E2433] bg-gradient-to-b from-[#E7F0FA] via-[#FAF7F0] to-[#E6B89C] p-3 shadow-[0_6px_0_#1E2433] sm:rounded-3xl sm:p-5"
+            >
+              <div className="flex items-center justify-between text-xs font-bold text-[#1E2433]/80">
+                <span className="font-ml text-[#1D4E89]">
+                  {STAGE_LABELS_ML[activeProg.stage] ?? `ഘട്ടം ${activeProg.stage}`}
+                </span>
+                <span className="rounded-full bg-[#FFFDF8] px-2.5 py-0.5 text-[#D95D39]">
+                  {requiredPicks} കല്ല് എടുത്ത് പിടിക്കൂ!
                 </span>
               </div>
 
               {/* Airborne Mother Stone Zone */}
-              <div className="relative my-4 h-32 w-full">
+              <div className="relative my-1.5 h-20 w-full sm:my-4 sm:h-32">
                 <div
                   className="absolute left-1/2 -translate-x-1/2 transition-none"
                   style={{ bottom: `${arcHeightPct * 0.78}%` }}
                 >
                   <div
-                    className={`flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#1E2433] shadow-md ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#1E2433] shadow-md sm:h-12 sm:w-12 ${
                       airborne ? 'bg-[#E5A93B] scale-110' : 'bg-[#C7B299]'
                     }`}
                   >
@@ -253,7 +283,7 @@ export function AnjamkalluGame(_props: GameComponentProps) {
               </div>
 
               {/* 4 Ground Pebbles */}
-              <div className="grid grid-cols-4 gap-3 pt-2">
+              <div className="grid grid-cols-4 gap-2 pt-1 sm:gap-3 sm:pt-2">
                 {[0, 1, 2, 3].map((pIdx) => {
                   const picked = pickedPebbles.includes(pIdx);
                   const canTapPebble = isMyTurn && airborne && !picked && !pickedEnough;
@@ -261,12 +291,14 @@ export function AnjamkalluGame(_props: GameComponentProps) {
                     <button
                       key={pIdx}
                       type="button"
+                      data-testid={`anjam-pebble-${pIdx}`}
                       disabled={!canTapPebble}
                       onClick={() => {
                         sound.playPop();
+                        navigator.vibrate?.(12);
                         setPickedPebbles((prev) => [...prev, pIdx]);
                       }}
-                      className={`flex min-h-[60px] flex-col items-center justify-center rounded-2xl border-2 transition select-none touch-manipulation ${
+                      className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl border-2 transition select-none touch-manipulation sm:min-h-[60px] ${
                         picked
                           ? 'border-[#2E6F40] bg-[#E8F3EB] opacity-40 scale-90'
                           : canTapPebble
@@ -274,7 +306,7 @@ export function AnjamkalluGame(_props: GameComponentProps) {
                             : 'border-[#1E2433]/20 bg-[#FFFDF8]/75'
                       }`}
                     >
-                      <span className="text-2xl">🪨</span>
+                      <span className="text-xl sm:text-2xl">🪨</span>
                     </button>
                   );
                 })}
@@ -286,37 +318,40 @@ export function AnjamkalluGame(_props: GameComponentProps) {
               !airborne ? (
                 <button
                   type="button"
+                  data-testid="anjam-action-btn"
                   onClick={() => {
                     sound.playFlipCard();
+                    navigator.vibrate?.(20);
                     setPickedPebbles([]);
                     setAirborne(true);
                   }}
-                  className="btn-tactile flex min-h-[60px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] font-display text-lg font-bold text-white"
+                  className="btn-tactile flex min-h-[52px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#D95D39] font-display text-base font-bold text-white touch-manipulation sm:min-h-[60px] sm:text-lg"
                 >
-                  🪨 TOSS MOTHER STONE!
+                  🪨 തള്ളുകല്ല് എറിയാം! (TOSS)
                 </button>
               ) : (
                 <button
                   type="button"
+                  data-testid="anjam-action-btn"
                   disabled={!pickedEnough}
                   onClick={() => handleSuccessCatch()}
-                  className="btn-tactile flex min-h-[60px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-lg font-bold text-white disabled:opacity-45"
+                  className="btn-tactile flex min-h-[52px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] font-display text-base font-bold text-white touch-manipulation disabled:opacity-45 sm:min-h-[60px] sm:text-lg"
                 >
                   {pickedEnough
-                    ? '✊ CATCH MOTHER STONE!'
-                    : `Tap ${requiredPicks - pickedPebbles.length} more pebble(s)...`}
+                    ? '✊ അമ്മക്കല്ല് പിടിക്കാം! (CATCH)'
+                    : `${requiredPicks - pickedPebbles.length} കല്ല് കൂടി തൊടൂ...`}
                 </button>
               )
             ) : (
-              <div className="rounded-2xl bg-[#E7F0FA] p-4 text-center text-xs font-bold text-[#1D4E89]">
-                ⏳ Watching {room.players[activeId]?.name} toss pebbles...
+              <div className="rounded-2xl bg-[#E7F0FA] p-3 text-center text-xs font-bold text-[#1D4E89] sm:p-4">
+                ⏳ {room.players[activeId]?.name} കല്ലെറിയുന്നു...
               </div>
             )}
 
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

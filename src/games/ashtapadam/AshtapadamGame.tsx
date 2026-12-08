@@ -1,6 +1,6 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Shield } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import { ArrowLeft, MessageSquare, Shield } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { MiniChat } from '../../components/room/MiniChat';
 import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { ReactionBar } from '../../components/room/ReactionBar';
@@ -28,12 +28,14 @@ export function AshtapadamGame(_props: GameComponentProps) {
   const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as AshtapadamGameState | null | undefined;
+  const [showDrawer, setShowDrawer] = useState(false);
 
   const handleToss = useCallback(
     async (actor?: Player) => {
       const p = actor ?? room?.players?.[profile.id];
       if (!p) return;
       sound.playCowrieToss();
+      navigator.vibrate?.(22);
       await mutateRoomState<AshtapadamGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs) return null;
@@ -81,11 +83,14 @@ export function AshtapadamGame(_props: GameComponentProps) {
 
       if (won) {
         sound.playFanfare();
+        navigator.vibrate?.([40, 25, 60]);
         confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
       } else if (captured || goal) {
         sound.playBoxClaim();
+        navigator.vibrate?.(35);
       } else {
         sound.playPop();
+        navigator.vibrate?.(15);
       }
     },
     [mutateRoomState, profile.id, room?.players, sound]
@@ -154,30 +159,30 @@ export function AshtapadamGame(_props: GameComponentProps) {
     .filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[65px] z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8]/95 px-3.5 py-2.5 shadow-[0_4px_0_rgba(30,36,51,0.1)] backdrop-blur-sm sm:px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-2 sm:space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] px-2.5 py-1.5 shadow-[0_3px_0_rgba(30,36,51,0.08)] sm:px-4 sm:py-2">
+        <div className="flex min-w-0 items-center gap-2">
           {isHost ? (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] px-2 py-1 text-xs font-bold text-[#1E2433]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lobby
             </button>
           ) : null}
-          <div>
-            <p className="font-display text-sm font-bold text-[#1E2433] sm:text-base">
-              Ashtapadam ({gameState.settings.tokensPerPlayer} Tokens)
+          <div className="min-w-0">
+            <p className="truncate font-display text-xs font-bold text-[#1E2433] sm:text-base">
+              അഷ്ടപദം ({gameState.settings.tokensPerPlayer} കരുക്കൾ)
             </p>
-            <p className="text-[11px] font-semibold text-[#1E2433]/60">
+            <p className="truncate text-[11px] font-semibold text-[#2E6F40]">
               {gameState.statusBanner}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <BoardThemeButton
             themeId={themeId}
             theme={theme}
@@ -186,8 +191,20 @@ export function AshtapadamGame(_props: GameComponentProps) {
               cycleTheme();
             }}
           />
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D4E89]">
-            <Shield className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={() => setShowDrawer((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold lg:hidden ${
+              showDrawer
+                ? 'border-[#1E2433] bg-[#1E2433] text-white'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
+          <span className="hidden items-center gap-1 text-xs font-bold text-[#1D4E89] sm:inline-flex">
+            <Shield className="h-3.5 w-3.5" />
             {room.code}
           </span>
         </div>
@@ -201,9 +218,9 @@ export function AshtapadamGame(_props: GameComponentProps) {
           onBackToLobby={handleBackToLobby}
         />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.55fr_0.95fr]">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.55fr_0.95fr]">
+          <div className="min-w-0 space-y-2 sm:space-y-3.5">
+            <div className="grid grid-cols-4 gap-1 sm:gap-2">
               {gameState.activePlayerIds.map((pid) => {
                 const p = room.players[pid];
                 const meta = gameState.playerMeta[pid];
@@ -216,22 +233,22 @@ export function AshtapadamGame(_props: GameComponentProps) {
                 return (
                   <div
                     key={pid}
-                    className={`flex items-center justify-between rounded-2xl border-2 px-3 py-2 transition ${
+                    className={`flex min-w-0 items-center justify-between gap-1 rounded-xl border-2 px-1.5 py-1 transition sm:rounded-2xl sm:px-3 sm:py-2 ${
                       isTurn
-                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_4px_0_#1E2433]'
+                        ? 'border-[#1E2433] bg-[#FFFDF8] shadow-[0_3px_0_#1E2433]'
                         : 'border-[#1E2433]/15 bg-[#FAF7F0]/80'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1">
                       <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full sm:h-3 sm:w-3"
                         style={{ backgroundColor: meta.colorHex }}
                       />
-                      <span className="truncate font-display text-xs font-bold text-[#1E2433]">
+                      <span className="truncate font-display text-[10px] font-bold text-[#1E2433] sm:text-xs">
                         {p.name}
                       </span>
                     </div>
-                    <span className="font-hand text-lg font-bold text-[#2E6F40]">
+                    <span className="font-hand shrink-0 text-sm font-bold text-[#2E6F40] sm:text-lg">
                       {finishedCount}/{gameState.settings.tokensPerPlayer}
                     </span>
                   </div>
@@ -248,12 +265,12 @@ export function AshtapadamGame(_props: GameComponentProps) {
             />
 
             {/* Cowrie Shells Toss Control */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 shadow-[0_6px_0_#1E2433]">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FFFDF8] p-2.5 shadow-[0_5px_0_#1E2433] sm:rounded-3xl sm:p-4">
+              <div className="flex items-center gap-1.5">
                 {gameState.cowries.map((up, idx) => (
                   <div
                     key={idx}
-                    className={`flex h-11 w-9 items-center justify-center rounded-full border-2 border-[#1E2433] text-lg ${
+                    className={`flex h-9 w-7 items-center justify-center rounded-full border-2 border-[#1E2433] text-sm sm:h-11 sm:w-9 sm:text-lg ${
                       up ? 'bg-[#FFFDF8]' : 'bg-[#D7C7A9]'
                     }`}
                   >
@@ -261,30 +278,31 @@ export function AshtapadamGame(_props: GameComponentProps) {
                   </div>
                 ))}
                 {gameState.lastRollValue !== null ? (
-                  <span className="ml-2 font-display text-lg font-bold text-[#D95D39]">
-                    Roll: {gameState.lastRollValue}
+                  <span className="ml-1 font-display text-base font-bold text-[#D95D39] sm:ml-2 sm:text-lg">
+                    {gameState.lastRollValue}
                   </span>
                 ) : null}
               </div>
 
               <button
                 type="button"
+                data-testid="ashtapadam-toss-btn"
                 disabled={!isMyTurn || gameState.phase !== 'roll'}
                 onClick={() => handleToss()}
-                className="btn-tactile min-h-[52px] flex-1 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-5 font-display text-base font-bold text-white disabled:opacity-45 sm:flex-initial"
+                className="btn-tactile min-h-[46px] flex-1 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-4 font-display text-sm font-bold text-white disabled:opacity-45 sm:min-h-[52px] sm:flex-initial sm:px-5 sm:text-base"
               >
                 {gameState.phase === 'move' && isMyTurn
-                  ? 'Tap Glowing Token!'
+                  ? 'തിളങ്ങുന്ന കരു തൊടൂ!'
                   : isMyTurn
-                    ? '🐚 Toss Cowries!'
-                    : `Waiting for ${room.players[activeTurnId]?.name}...`}
+                    ? 'കവടി എറിയാം 🐚'
+                    : `${room.players[activeTurnId]?.name}...`}
               </button>
             </div>
 
             <ReactionBar />
           </div>
 
-          <aside className="space-y-4">
+          <aside className={`${showDrawer ? 'block' : 'hidden'} min-w-0 space-y-4 lg:block`}>
             <ScoreboardDrawer />
             <MiniChat compact />
           </aside>

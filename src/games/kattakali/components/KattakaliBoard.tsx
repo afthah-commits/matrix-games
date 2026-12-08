@@ -68,8 +68,9 @@ export function KattakaliBoard({
 
   return (
     <div
+      data-testid="kattakali-board"
       data-board-theme={themeId}
-      className={`mx-auto w-full max-w-[490px] rounded-3xl border-2 p-3 shadow-[0_8px_0_#1E2433] sm:p-5 ${boardContainerClass}`}
+      className={`mx-auto w-full max-w-[288px] rounded-2xl border-2 p-2 shadow-[0_6px_0_#1E2433] sm:max-w-[460px] sm:rounded-3xl sm:p-5 ${boardContainerClass}`}
       style={themeId === 'leaf' ? undefined : { backgroundImage: 'none' }}
     >
       <span className="sr-only">{themeCfg.labelMl}</span>
