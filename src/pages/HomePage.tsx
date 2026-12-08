@@ -134,66 +134,74 @@ export function HomePage() {
         </div>
       ) : null}
 
-      {/* Slim Search + Surprise Me + Favorites + Join Room Strip */}
-      <section className="flex items-center gap-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-1.5 shadow-xs sm:p-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#1E2433]/45" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={isMl ? 'കളി തിരയൂ...' : 'Search games...'}
-            className="min-h-[36px] w-full rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] py-1 pl-8 pr-2 text-xs font-semibold text-[#1E2433] outline-none focus:border-[#2E6F40] focus:bg-white sm:text-sm"
-          />
+      {/* Search + Join Room + Clear Labeled Action Controls */}
+      <section className="space-y-1.5 rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-2 shadow-xs sm:flex sm:items-center sm:gap-2 sm:space-y-0">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#1E2433]/45" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={isMl ? 'കളി തിരയൂ...' : 'Search games...'}
+              className="min-h-[38px] w-full rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] py-1.5 pl-8 pr-2 text-xs font-semibold text-[#1E2433] outline-none focus:border-[#2E6F40] focus:bg-white sm:text-sm"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setEntryModal({
+                open: true,
+                mode: 'join',
+                gameId: featuredGame.id,
+              });
+            }}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-3 py-1.5 font-display text-xs font-bold text-white hover:bg-[#173e6e]"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span>{ui.joinRoom}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          data-testid="surprise-me-btn"
-          onClick={handleSurpriseMe}
-          title="Surprise Me!"
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#E8F3EB] px-2.5 py-1 font-display text-[11px] font-bold text-[#2E6F40] hover:bg-[#d8ebdd] sm:text-xs"
-        >
-          <Dices className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden xs:inline sm:inline">ഏതെങ്കിലും!</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+          <button
+            type="button"
+            data-testid="surprise-me-btn"
+            onClick={handleSurpriseMe}
+            className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#1E2433] bg-[#E8F3EB] px-2.5 py-1 font-display text-xs font-bold text-[#2E6F40] hover:bg-[#d8ebdd] sm:flex-initial"
+          >
+            <Dices className="hidden h-3.5 w-3.5 shrink-0 sm:inline" />
+            <span>🎲 ഏതെങ്കിലും ഗെയിം</span>
+          </button>
 
-        <button
-          type="button"
-          data-testid="favorites-filter-btn"
-          onClick={() => {
-            sound.playPop();
-            setOnlyFavorites((v) => !v);
-          }}
-          aria-label="Toggle Favorites Filter"
-          className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border-2 px-2 py-1 text-[11px] font-bold transition ${
-            onlyFavorites
-              ? 'border-[#1E2433] bg-[#FCECE7] text-[#D95D39]'
-              : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]/75'
-          }`}
-        >
-          <Heart className={`h-3.5 w-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
-          <span>{favorites.length}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            sound.playPop();
-            setEntryModal({
-              open: true,
-              mode: 'join',
-              gameId: featuredGame.id,
-            });
-          }}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border-2 border-[#1E2433] bg-[#1D4E89] px-2.5 py-1 font-display text-[11px] font-bold text-white hover:bg-[#173e6e] sm:text-xs"
-        >
-          <KeyRound className="h-3.5 w-3.5 shrink-0" />
-          <span>{ui.joinRoom}</span>
-        </button>
+          <button
+            type="button"
+            data-testid="favorites-filter-btn"
+            onClick={() => {
+              sound.playPop();
+              setOnlyFavorites((v) => !v);
+            }}
+            aria-label="Toggle Favorites Filter"
+            className={`inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-xs font-bold transition sm:flex-initial ${
+              onlyFavorites
+                ? 'border-[#1E2433] bg-[#FCECE7] text-[#D95D39]'
+                : 'border-[#1E2433]/15 bg-[#FAF7F0] text-[#1E2433]/80'
+            }`}
+          >
+            <Heart className={`hidden h-3.5 w-3.5 sm:inline ${onlyFavorites ? 'fill-current' : ''}`} />
+            <span>❤️ ഇഷ്ടപ്പെട്ടവ</span>
+            {favorites.length > 0 ? (
+              <span className="rounded-full bg-[#FFFDF8] px-1.5 text-[10px] font-extrabold text-[#1E2433]/75">
+                {favorites.length}
+              </span>
+            ) : null}
+          </button>
+        </div>
       </section>
 
-      {/* Zero-Scroll 3-Column App-Icon Grid */}
+      {/* Spacious 2-Column Mobile Game Grid */}
       {filteredGames.length === 0 ? (
         <div className="rounded-3xl border-2 border-dashed border-[#1E2433]/20 bg-[#FFFDF8] p-8 text-center">
           <p className="text-3xl">📓</p>
@@ -212,7 +220,7 @@ export function HomePage() {
           </button>
         </div>
       ) : (
-        <section className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {filteredGames.map((game) => (
             <GameCard
               key={game.id}

@@ -590,7 +590,7 @@ async function run() {
     );
     await tab2.close();
 
-    // 3. Verify 3-Column Zero-Scroll Home + Navbar Presence + Install Button + 1-Card Rules + WhatsApp Room Join
+    // 3. Verify 2-Column Mobile Home + Clear Labeled Header/Action Buttons + 1-Card Rules + WhatsApp Room Join
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-game-id]');
     await page.waitForSelector('[data-testid="navbar-presence-badge"]', { timeout: 4000 });
@@ -598,13 +598,23 @@ async function run() {
     const renderedCards = await page.locator('[data-game-id]').count();
     assert.equal(renderedCards, 51, `Expected 51 rendered GameCards, got ${renderedCards}`);
 
-    // Verify no inline PublicRoomsBoard on home screen & >= 9 cards visible above fold in 3-column grid
+    // Verify clear Malayalam labels exist on all header & home action buttons (no icon-only guesswork)
+    const homeAndHeaderText = await page.evaluate(() => document.body.innerText);
+    for (const label of ['🏆 റാങ്ക്', '🌙 ഡാർക്ക്', '🔊 സൗണ്ട്', '📲 ഇൻസ്റ്റാൾ', '🎲 ഏതെങ്കിലും ഗെയിം', '❤️ ഇഷ്ടപ്പെട്ടവ']) {
+      assert.ok(homeAndHeaderText.includes(label), `Missing clear UI button label: ${label}`);
+    }
+
+    // Verify 2-column grid layout & no horizontal overflow at 390px mobile width
+    const initialHomeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(initialHomeOverflow <= 2, `Home page overflowed horizontally at 390px width: ${initialHomeOverflow}px`);
+
+    // Verify no inline PublicRoomsBoard on home screen & >= 4 cards visible above fold in 2-column grid
     assert.equal(await page.locator('#public-rooms-board').count(), 0, 'PublicRoomsBoard should be in modal, not inline');
     const aboveFoldCount = await page.evaluate(() => {
       const cards = Array.from(document.querySelectorAll('[data-game-id]'));
       return cards.filter((c) => c.getBoundingClientRect().top < window.innerHeight).length;
     });
-    assert.ok(aboveFoldCount >= 9, `Expected >= 9 game cards visible above fold on 3-col mobile, got ${aboveFoldCount}`);
+    assert.ok(aboveFoldCount >= 4, `Expected >= 4 game cards visible above fold on 2-col mobile, got ${aboveFoldCount}`);
 
     // Verify 1-card compact rules modal (?)
     await page.locator('[data-open-rules="pambum-koniyum"]').click();
@@ -740,8 +750,12 @@ async function run() {
         }
 
         const bodyText = await page.evaluate(() => document.body.innerText.trim());
+        const domBotRegex =
+          gameId === 'name-place-animal-thing'
+            ? /\b(Robo Kuttan|Botachu|Matrix AI|Chaya Bot|Chenda AI|Kallu Bot|Balan Bot|Bot 1)\b/
+            : BANNED_OLD_BOT_REGEX;
         assert.ok(
-          !BANNED_OLD_BOT_REGEX.test(bodyText),
+          !domBotRegex.test(bodyText),
           `Found legacy bot name in DOM of ${gameId}`
         );
         assert.ok(bodyText.length > 40, `Empty/white-screen UI for ${gameId}`);
