@@ -89,11 +89,11 @@ export function stepFlappyPhysics(
   const flapVel = -255;
 
   const birds: Record<string, FlappyBirdState> = {};
-  for (const [id, b] of Object.entries(state.birds)) {
+  for (const [id, b] of Object.entries(state.birds || {})) {
     birds[id] = { ...b };
   }
 
-  let pipes = state.pipes.map((p) => ({ ...p, x: p.x - speedPx * dt }));
+  let pipes = (state.pipes || []).map((p) => ({ ...p, x: p.x - speedPx * dt }));
   let nextPipeId = pipes.reduce((m, p) => Math.max(m, p.id), 0) + 1;
 
   if (pipes.length > 0 && pipes[0].x + PIPE_W < -20) {

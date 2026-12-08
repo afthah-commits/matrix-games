@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Clock } from 'lucide-react';
+import { Clock, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacin
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   FRUIT_CATALOG,
@@ -52,6 +54,11 @@ interface JuiceDot {
 export function FruitSliceGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as FruitSliceGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -66,6 +73,16 @@ export function FruitSliceGame(_props: GameComponentProps) {
 
   const [secondsLeft, setSecondsLeft] = useState(45);
   const [myScore, setMyScore] = useState(0);
+  const [comboText, setComboText] = useState('പഴങ്ങൾ വെട്ടൂ! 💣 സൂക്ഷിക്കൂ');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const playerMap = useMemo(() => {
+    const map: Record<string, Player> = {};
+    playersList.forEach((p) => {
+      map[p.id] = p;
+    });
+    return map;
+  }, [playersList]);
 
   const phase = gameState?.phase ?? null;
   const endsAt = gameState?.endsAt ?? 0;
@@ -112,7 +129,7 @@ export function FruitSliceGame(_props: GameComponentProps) {
       void mutateRoomState<FruitSliceGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextScores = { ...gs.scores };
+        const nextScores = { ...(gs.scores || {}) };
         for (const bot of dueBots) {
           const delta = Math.random() < 0.1 ? -10 : 10 + Math.floor(Math.random() * 14);
           nextScores[bot.id] = Math.max(0, (nextScores[bot.id] ?? 0) + delta);
@@ -137,7 +154,7 @@ export function FruitSliceGame(_props: GameComponentProps) {
       void mutateRoomState<FruitSliceGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextScores = { ...gs.scores, [profile.id]: sc };
+        const nextScores = { ...(gs.scores || {}), [profile.id]: sc };
         return {
           ...curr,
           players: syncScoresToRoom(curr.players, nextScores),
@@ -172,7 +189,7 @@ export function FruitSliceGame(_props: GameComponentProps) {
         void mutateRoomState<FruitSliceGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'playing') return null;
-          const nextScores = { ...gs.scores, [profile.id]: localScoreRef.current };
+          const nextScores = { ...(gs.scores || {}), [profile.id]: localScoreRef.current };
           return {
             ...curr,
             players: syncScoresToRoom(curr.players, nextScores),
@@ -246,10 +263,13 @@ export function FruitSliceGame(_props: GameComponentProps) {
           (Math.random() - 0.5) * shakeRef.current
         );
 
-        // Wooden kitchen-table backdrop
-        ctx.fillStyle = '#F5E7CE';
+        // Wooden kitchen-table backdrop themed by BoardTheme
+        const activeTheme = themeRef.current;
+        ctx.fillStyle = activeTheme.surfacePrimary;
         ctx.fillRect(-10, -10, SLICE_W + 20, SLICE_H + 20);
-        ctx.strokeStyle = 'rgba(139, 90, 43, 0.14)';
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        ctx.strokeStyle = activeTheme.lineColor;
         ctx.lineWidth = 2;
         for (let y = 40; y < SLICE_H; y += 50) {
           ctx.beginPath();
@@ -257,6 +277,7 @@ export function FruitSliceGame(_props: GameComponentProps) {
           ctx.lineTo(SLICE_W, y);
           ctx.stroke();
         }
+        ctx.restore();
 
         // Juice dots
         for (const d of dotsRef.current) {
@@ -325,9 +346,11 @@ export function FruitSliceGame(_props: GameComponentProps) {
         f.sliced = true;
         if (f.spec.kind === 'bomb') {
           sound.playBombSplat();
+          navigator.vibrate?.(45);
           shakeRef.current = 14;
           localScoreRef.current = Math.max(0, localScoreRef.current + f.spec.points);
           setMyScore(localScoreRef.current);
+          setComboText('💣 ബോംബ്! -20');
           pushScore(true);
         } else {
           comboHits += 1;
@@ -353,7 +376,13 @@ export function FruitSliceGame(_props: GameComponentProps) {
       }
     }
     if (comboHits > 0) {
-      if (comboHits >= 2) localScoreRef.current += comboHits * 5;
+      if (comboHits >= 2) {
+        localScoreRef.current += comboHits * 5;
+        setComboText(`🔥 ${comboHits}x കോംബോ! +${comboHits * 5}`);
+      } else {
+        setComboText('🥭 സ്ലൈസ്!');
+      }
+      navigator.vibrate?.(25);
       setMyScore(localScoreRef.current);
       pushScore();
     }
@@ -369,7 +398,11 @@ export function FruitSliceGame(_props: GameComponentProps) {
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (phase !== 'playing') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic events may lack pointer capture
+    }
     pointerDownRef.current = true;
     const pt = toCanvasCoords(e);
     bladeTrailRef.current.push({ ...pt, t: Date.now() });
@@ -429,26 +462,42 @@ export function FruitSliceGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
-            🥭 Score: {myScore}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
+            🥭 സ്കോർ: {myScore}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            Swipe fruits! Dodge 💣
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {comboText}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-extrabold text-[#1E3A5F]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
             <Clock className="h-3.5 w-3.5" /> {secondsLeft}s
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -456,25 +505,49 @@ export function FruitSliceGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center p-2.5 sm:p-4">
+      {/* Live Rival Scores */}
+      <div className="flex flex-wrap gap-1.5">
+        {(gameState.playerOrder || []).map((pid) => {
+          const p = playerMap[pid];
+          const sc = (gameState.scores || {})[pid] ?? 0;
+          if (!p) return null;
+          return (
+            <span
+              key={pid}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                pid === profile.id
+                  ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40]'
+                  : 'border-[#E2DCD0] bg-[#FFFDF8] text-[#1E3A5F]'
+              }`}
+            >
+              <span className="max-w-[74px] truncate">{p.name}</span>
+              <span className="font-extrabold">{sc}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card flex w-full flex-col items-center p-2 sm:p-4">
             <canvas
               ref={canvasRef}
+              data-testid="fruit-canvas"
               width={SLICE_W}
               height={SLICE_H}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="aspect-[540/380] w-full max-w-[560px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-crosshair"
+              className="aspect-[540/380] w-full max-w-[360px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none cursor-crosshair sm:max-w-[540px]"
             />
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

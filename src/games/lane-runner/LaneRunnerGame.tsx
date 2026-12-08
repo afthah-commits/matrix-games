@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowRight, ArrowUp, Clock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, Clock, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacin
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   LANE_CENTERS,
@@ -29,6 +31,11 @@ interface TrackItem {
 export function LaneRunnerGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as LaneRunnerGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -43,6 +50,16 @@ export function LaneRunnerGame(_props: GameComponentProps) {
 
   const [secondsLeft, setSecondsLeft] = useState(45);
   const [myScore, setMyScore] = useState(0);
+  const [statusBanner, setStatusBanner] = useState('ഓടി നാണയം പിടിക്കൂ! 🪙');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const playerMap = useMemo(() => {
+    const map: Record<string, Player> = {};
+    playersList.forEach((p) => {
+      map[p.id] = p;
+    });
+    return map;
+  }, [playersList]);
 
   const phase = gameState?.phase ?? null;
   const endsAt = gameState?.endsAt ?? 0;
@@ -89,7 +106,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
       void mutateRoomState<LaneRunnerGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextScores = { ...gs.scores };
+        const nextScores = { ...(gs.scores || {}) };
         for (const bot of dueBots) {
           const delta = Math.random() < 0.14 ? -5 : 10 + Math.floor(Math.random() * 12);
           nextScores[bot.id] = Math.max(0, (nextScores[bot.id] ?? 0) + delta);
@@ -108,6 +125,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
     (dir: -1 | 1) => {
       if (phase !== 'playing') return;
       sound.playPop();
+      navigator.vibrate?.(10);
       laneRef.current = Math.max(0, Math.min(2, laneRef.current + dir)) as 0 | 1 | 2;
     },
     [phase, sound]
@@ -116,6 +134,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
   const triggerJump = useCallback(() => {
     if (phase !== 'playing' || jumpTimerRef.current > 0.14) return;
     sound.playPop();
+    navigator.vibrate?.(14);
     jumpTimerRef.current = 0.68;
   }, [phase, sound]);
 
@@ -160,7 +179,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
         void mutateRoomState<LaneRunnerGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'playing') return null;
-          const nextScores = { ...gs.scores, [profile.id]: localScoreRef.current };
+          const nextScores = { ...(gs.scores || {}), [profile.id]: localScoreRef.current };
           return {
             ...curr,
             players: syncScoresToRoom(curr.players, nextScores),
@@ -204,20 +223,26 @@ export function LaneRunnerGame(_props: GameComponentProps) {
           if (it.kind === 'coin') {
             it.hit = true;
             sound.playFruitEat();
+            navigator.vibrate?.(16);
             localScoreRef.current += 10;
             setMyScore(localScoreRef.current);
+            setStatusBanner('🪙 നാണയം +10!');
           } else if (it.kind === 'hurdle' && !jumping) {
             it.hit = true;
             sound.playBombSplat();
+            navigator.vibrate?.(35);
             shakeRef.current = 12;
             localScoreRef.current = Math.max(0, localScoreRef.current - 12);
             setMyScore(localScoreRef.current);
+            setStatusBanner('🚧 തടസ്സം തട്ടി! -12');
           } else if (it.kind === 'barrier') {
             it.hit = true;
             sound.playBombSplat();
+            navigator.vibrate?.(45);
             shakeRef.current = 14;
             localScoreRef.current = Math.max(0, localScoreRef.current - 18);
             setMyScore(localScoreRef.current);
+            setStatusBanner('⛔ ബാരിയർ! -18');
           }
         }
       }
@@ -231,7 +256,7 @@ export function LaneRunnerGame(_props: GameComponentProps) {
         void mutateRoomState<LaneRunnerGameState>((curr) => {
           const gs = curr.gameState;
           if (!gs || gs.phase !== 'playing') return null;
-          const nextScores = { ...gs.scores, [profile.id]: sc };
+          const nextScores = { ...(gs.scores || {}), [profile.id]: sc };
           return {
             ...curr,
             players: syncScoresToRoom(curr.players, nextScores),
@@ -250,8 +275,9 @@ export function LaneRunnerGame(_props: GameComponentProps) {
           (Math.random() - 0.5) * shakeRef.current
         );
 
-        // Road + Sidewalk Grass
-        ctx.fillStyle = '#2E6F40';
+        // Road + Sidewalk Grass themed by BoardTheme
+        const activeTheme = themeRef.current;
+        ctx.fillStyle = activeTheme.frameInner;
         ctx.fillRect(-10, -10, TRACK_W + 20, TRACK_H + 20);
         ctx.fillStyle = '#475569';
         ctx.fillRect(36, 0, TRACK_W - 72, TRACK_H);
@@ -402,25 +428,41 @@ export function LaneRunnerGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#E8F3EB] px-2.5 py-1 text-xs font-extrabold text-[#2E6F40]">
-            🏃 Score: {myScore}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-extrabold text-[#2E6F40] sm:text-xs">
+            🏃 സ്കോർ: {myScore}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            Swipe lanes or tap controls!
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            {statusBanner}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-extrabold text-[#1E3A5F]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
             <Clock className="h-3.5 w-3.5" /> {secondsLeft}s
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -428,46 +470,73 @@ export function LaneRunnerGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center gap-3 p-2.5 sm:p-4">
+      {/* Live Rival Score Strip */}
+      <div className="flex flex-wrap gap-1.5">
+        {(gameState.playerOrder || []).map((pid) => {
+          const p = playerMap[pid];
+          const sc = (gameState.scores || {})[pid] ?? 0;
+          if (!p) return null;
+          return (
+            <span
+              key={pid}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                pid === profile.id
+                  ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40]'
+                  : 'border-[#E2DCD0] bg-[#FFFDF8] text-[#1E3A5F]'
+              }`}
+            >
+              <span className="max-w-[74px] truncate">{p.name}</span>
+              <span className="font-extrabold">{sc}</span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card flex w-full flex-col items-center gap-2 p-2 sm:gap-3 sm:p-4">
             <canvas
               ref={canvasRef}
+              data-testid="runner-canvas"
               width={TRACK_W}
               height={TRACK_H}
               onPointerDown={handlePointerDown}
               onPointerUp={handlePointerUp}
-              className="aspect-[420/440] w-full max-w-[380px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none"
+              className="aspect-[420/440] w-full max-w-[265px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none sm:max-w-[380px]"
             />
-            <div className="grid w-full max-w-[380px] grid-cols-3 gap-2">
+            <div className="grid w-full max-w-[265px] grid-cols-3 gap-1.5 sm:max-w-[380px] sm:gap-2">
               <button
                 type="button"
+                data-testid="runner-left-btn"
                 onClick={() => moveLane(-1)}
-                className="flex min-h-[52px] items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow active:scale-95"
+                className="flex min-h-[42px] touch-manipulation items-center justify-center gap-1 rounded-2xl bg-[#1E3A5F] px-2 text-xs font-bold text-white shadow active:scale-95 sm:min-h-[52px]"
               >
-                <ArrowLeft className="h-6 w-6" />
+                <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" /> ഇടത്
               </button>
               <button
                 type="button"
+                data-testid="runner-jump-btn"
                 onClick={triggerJump}
-                className="flex min-h-[52px] items-center justify-center gap-1 rounded-2xl bg-[#D97706] text-xs font-black text-white shadow active:scale-95"
+                className="flex min-h-[42px] touch-manipulation items-center justify-center gap-1 rounded-2xl bg-[#D97706] px-2 text-xs font-black text-white shadow active:scale-95 sm:min-h-[52px]"
               >
-                <ArrowUp className="h-5 w-5" /> JUMP
+                <ArrowUp className="h-4 w-4 sm:h-5 sm:w-5" /> ചാടാം
               </button>
               <button
                 type="button"
+                data-testid="runner-right-btn"
                 onClick={() => moveLane(1)}
-                className="flex min-h-[52px] items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow active:scale-95"
+                className="flex min-h-[42px] touch-manipulation items-center justify-center gap-1 rounded-2xl bg-[#1E3A5F] px-2 text-xs font-bold text-white shadow active:scale-95 sm:min-h-[52px]"
               >
-                <ArrowRight className="h-6 w-6" />
+                വലത് <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
               </button>
             </div>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

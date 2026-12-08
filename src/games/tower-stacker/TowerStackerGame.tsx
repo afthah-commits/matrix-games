@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Layers } from 'lucide-react';
+import { Layers, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs, getInitialBotNextActAt } from '../../utils/botPacin
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   BASE_BLOCK_W,
@@ -33,6 +35,11 @@ interface FallingPiece {
 export function TowerStackerGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   const gameState = room?.gameState as TowerStackerGameState | null | undefined;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -49,7 +56,8 @@ export function TowerStackerGame(_props: GameComponentProps) {
   const localScoreRef = useRef(0);
   const [myHeight, setMyHeight] = useState(1);
   const [myScore, setMyScore] = useState(0);
-  const [banner, setBanner] = useState('Tap to drop the block!');
+  const [banner, setBanner] = useState('കട്ട അടുക്കൂ! 🏗️');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -60,9 +68,9 @@ export function TowerStackerGame(_props: GameComponentProps) {
   }, [playersList]);
 
   const phase = gameState?.phase ?? null;
-  const speedMode = gameState?.settings.speed ?? 'normal';
-  const targetBlocks = gameState?.settings.targetBlocks ?? 15;
-  const iFinished = Boolean(gameState?.finished[profile.id]);
+  const speedMode = gameState?.settings?.speed ?? 'normal';
+  const targetBlocks = gameState?.settings?.targetBlocks ?? 15;
+  const iFinished = Boolean((gameState?.finished || {})[profile.id]);
 
   const syncScoresToRoom = useCallback(
     (currPlayers: Record<string, Player>, scores: Record<string, number>) => {
@@ -86,8 +94,9 @@ export function TowerStackerGame(_props: GameComponentProps) {
 
   const botIds = useMemo(() => {
     if (!gameState || gameState.phase !== 'playing') return [];
-    return gameState.playerOrder.filter(
-      (pid) => playerMap[pid]?.isBot && !gameState.finished[pid]
+    const fin = gameState.finished || {};
+    return (gameState.playerOrder || []).filter(
+      (pid) => playerMap[pid]?.isBot && !fin[pid]
     );
   }, [gameState, playerMap]);
 
@@ -111,9 +120,10 @@ export function TowerStackerGame(_props: GameComponentProps) {
       void mutateRoomState<TowerStackerGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextHeights = { ...gs.heights };
-        const nextFinished = { ...gs.finished };
-        const nextScores = { ...gs.scores };
+        const nextHeights = { ...(gs.heights || {}) };
+        const nextFinished = { ...(gs.finished || {}) };
+        const nextScores = { ...(gs.scores || {}) };
+        const pOrder = gs.playerOrder || [];
 
         for (const bId of dueIds) {
           if (nextFinished[bId]) continue;
@@ -130,8 +140,8 @@ export function TowerStackerGame(_props: GameComponentProps) {
           }
         }
 
-        const allDone = gs.playerOrder.every((pid) => nextFinished[pid]);
-        const someoneHitTarget = gs.playerOrder.some(
+        const allDone = pOrder.every((pid) => nextFinished[pid]);
+        const someoneHitTarget = pOrder.some(
           (pid) => (nextHeights[pid] ?? 0) >= gs.settings.targetBlocks
         );
 
@@ -163,7 +173,8 @@ export function TowerStackerGame(_props: GameComponentProps) {
     if (overlapW <= 4) {
       mv.active = false;
       sound.playEliminate();
-      setBanner('Missed the stack! Tower capped.');
+      navigator.vibrate?.(45);
+      setBanner('തെറ്റി! ടവർ നിന്നു 💥');
       fallingRef.current.push({
         x: mv.x,
         y: top.y - BLOCK_H,
@@ -176,19 +187,19 @@ export function TowerStackerGame(_props: GameComponentProps) {
       void mutateRoomState<TowerStackerGameState>((curr) => {
         const gs = curr.gameState;
         if (!gs || gs.phase !== 'playing') return null;
-        const nextFinished = { ...gs.finished, [profile.id]: true };
-        const allDone = gs.playerOrder.every((pid) => nextFinished[pid]);
+        const nextFinished = { ...(gs.finished || {}), [profile.id]: true };
+        const allDone = (gs.playerOrder || []).every((pid) => nextFinished[pid]);
         return {
           ...curr,
           players: syncScoresToRoom(curr.players, {
-            ...gs.scores,
+            ...(gs.scores || {}),
             [profile.id]: localScoreRef.current,
           }),
           gameState: {
             ...gs,
             phase: allDone ? 'podium' : 'playing',
             finished: nextFinished,
-            scores: { ...gs.scores, [profile.id]: localScoreRef.current },
+            scores: { ...(gs.scores || {}), [profile.id]: localScoreRef.current },
           },
         };
       });
@@ -221,8 +232,9 @@ export function TowerStackerGame(_props: GameComponentProps) {
     const pts = perfect ? 30 : 15;
     localScoreRef.current += pts;
     setMyScore(localScoreRef.current);
-    setBanner(perfect ? '✨ PERFECT ALIGN! +30' : `+${pts} Stacked!`);
+    setBanner(perfect ? '✨ കൃത്യം! +30' : `+${pts} അടുക്കി!`);
     sound.playPop();
+    navigator.vibrate?.(perfect ? 30 : 12);
 
     const reachedGoal = nextHeight >= targetBlocks;
     if (reachedGoal) {
@@ -237,13 +249,13 @@ export function TowerStackerGame(_props: GameComponentProps) {
     void mutateRoomState<TowerStackerGameState>((curr) => {
       const gs = curr.gameState;
       if (!gs || gs.phase !== 'playing') return null;
-      const nextHeights = { ...gs.heights, [profile.id]: nextHeight };
-      const nextScores = { ...gs.scores, [profile.id]: localScoreRef.current };
+      const nextHeights = { ...(gs.heights || {}), [profile.id]: nextHeight };
+      const nextScores = { ...(gs.scores || {}), [profile.id]: localScoreRef.current };
       const nextFinished = {
-        ...gs.finished,
-        [profile.id]: reachedGoal ? true : gs.finished[profile.id],
+        ...(gs.finished || {}),
+        [profile.id]: reachedGoal ? true : (gs.finished || {})[profile.id],
       };
-      const done = reachedGoal || gs.playerOrder.every((pid) => nextFinished[pid]);
+      const done = reachedGoal || (gs.playerOrder || []).every((pid) => nextFinished[pid]);
       return {
         ...curr,
         players: syncScoresToRoom(curr.players, nextScores),
@@ -254,7 +266,7 @@ export function TowerStackerGame(_props: GameComponentProps) {
           finished: nextFinished,
           scores: nextScores,
           lastAction: reachedGoal
-            ? `🏗️ ${profile.name} reached ${targetBlocks} blocks first!`
+            ? `🏗️ ${profile.name} ${targetBlocks} കട്ട ആദ്യം അടുക്കി!`
             : gs.lastAction,
         },
       };
@@ -330,9 +342,23 @@ export function TowerStackerGame(_props: GameComponentProps) {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
+        const activeTheme = themeRef.current;
         ctx.clearRect(0, 0, TOWER_W, TOWER_H);
-        ctx.fillStyle = '#FFFDF8';
+        ctx.fillStyle = activeTheme.surfacePrimary;
         ctx.fillRect(0, 0, TOWER_W, TOWER_H);
+
+        // Subtle notebook guide lines
+        ctx.save();
+        ctx.globalAlpha = 0.14;
+        ctx.strokeStyle = activeTheme.lineColor;
+        ctx.lineWidth = 1;
+        for (let gy = 40; gy < TOWER_H; gy += 36) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(TOWER_W, gy);
+          ctx.stroke();
+        }
+        ctx.restore();
 
         // Scroll camera upward cleanly as tower grows
         const topY = stackRef.current[stackRef.current.length - 1].y;
@@ -384,6 +410,9 @@ export function TowerStackerGame(_props: GameComponentProps) {
   const handlePlayAgain = async () => {
     if (!isHost || !gameState) return;
     sound.playPaperRustle();
+    setMyHeight(1);
+    setMyScore(0);
+    setBanner('കട്ട അടുക്കൂ! 🏗️');
     await mutateRoomState<TowerStackerGameState>((curr) => {
       const gs = curr.gameState;
       if (!gs) return null;
@@ -423,52 +452,97 @@ export function TowerStackerGame(_props: GameComponentProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
-            <Layers className="h-3.5 w-3.5" /> {myHeight}/{targetBlocks} Blocks
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
+            <Layers className="h-3.5 w-3.5" /> {myHeight}/{targetBlocks}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
-            Score: {myScore} · {banner}
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
+            സ്കോർ: {myScore} · {banner}
           </span>
         </div>
 
-        {isHost && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
           <button
             type="button"
-            onClick={handleBackToLobby}
-            className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
           >
-            Lobby
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
           </button>
-        )}
+          {isHost && (
+            <button
+              type="button"
+              onClick={handleBackToLobby}
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+            >
+              Lobby
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col items-center gap-3 lg:col-span-8">
-          <div className="paper-card flex w-full flex-col items-center gap-3 p-3 sm:p-4">
+      {/* Live Rival Height Strip */}
+      <div className="flex flex-wrap gap-1.5">
+        {(gameState.playerOrder || []).map((pid) => {
+          const p = playerMap[pid];
+          const h = (gameState.heights || {})[pid] ?? 1;
+          if (!p) return null;
+          return (
+            <span
+              key={pid}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                pid === profile.id
+                  ? 'border-[#2E6F40]/40 bg-[#E8F3EB] text-[#2E6F40]'
+                  : 'border-[#E2DCD0] bg-[#FFFDF8] text-[#1E3A5F]'
+              }`}
+            >
+              <span className="max-w-[74px] truncate">{p.name}</span>
+              <span className="font-extrabold">
+                {h}/{targetBlocks}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col items-center gap-2 lg:col-span-8">
+          <div className="paper-card flex w-full flex-col items-center gap-2 p-2 sm:gap-3 sm:p-4">
             <canvas
               ref={canvasRef}
+              data-testid="tower-canvas"
               width={TOWER_W}
               height={TOWER_H}
               onPointerDown={dropBlock}
-              className="aspect-[360/440] w-full max-w-[360px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none cursor-pointer"
+              className="aspect-[360/440] w-full max-w-[270px] rounded-2xl border-2 border-[#1E3A5F]/20 shadow-inner touch-none overscroll-none cursor-pointer sm:max-w-[360px]"
             />
             <button
               type="button"
+              data-testid="tower-drop-btn"
               disabled={iFinished}
               onPointerDown={dropBlock}
-              className="flex min-h-[54px] w-full max-w-[360px] items-center justify-center rounded-2xl bg-[#C84B31] px-6 py-3 font-display text-base font-black text-white shadow-md active:scale-95 disabled:bg-slate-300"
+              className="flex min-h-[46px] w-full max-w-[270px] touch-manipulation items-center justify-center rounded-2xl bg-[#C84B31] px-5 py-2 font-display text-sm font-black text-white shadow-md active:scale-95 disabled:bg-slate-300 sm:min-h-[54px] sm:max-w-[360px] sm:text-base"
             >
-              {iFinished ? 'Tower Complete — Watching Rivals' : '📦 DROP BLOCK!'}
+              {iFinished ? 'ടവർ പൂർത്തിയായി!' : 'ഇടാം 🏗️ (DROP!)'}
             </button>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>
