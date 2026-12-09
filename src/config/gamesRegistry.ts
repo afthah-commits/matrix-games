@@ -8,6 +8,8 @@ import { AshtapadamGame } from '../games/ashtapadam/AshtapadamGame';
 import { AshtapadamSetupSlot } from '../games/ashtapadam/AshtapadamSetupSlot';
 import { BrickBreakerGame } from '../games/brick-breaker/BrickBreakerGame';
 import { BrickBreakerSetupSlot } from '../games/brick-breaker/BrickBreakerSetupSlot';
+import { BingoGame } from '../games/bingo/BingoGame';
+import { BingoSetupSlot } from '../games/bingo/BingoSetupSlot';
 import { BumperArenaGame } from '../games/bumper-arena/BumperArenaGame';
 import { BumperSetupSlot } from '../games/bumper-arena/BumperSetupSlot';
 import { CarromDuelGame } from '../games/carrom-duel/CarromDuelGame';
@@ -1093,16 +1095,51 @@ const RAW_GAMES_REGISTRY: RawGameDefinition[] = [
     setupComponent: PambumKoniyumSetupSlot,
     component: PambumKoniyumGame,
   },
+  {
+    id: 'bingo',
+    title: 'Bingo — 5×5 Notebook',
+    malayalamTitle: 'ബിംഗോ നോട്ട്ബുക്ക്',
+    manglishTagline: 'Shuffle 1–25, call numbers & light up five BINGO lines!',
+    description:
+      'Classic Kerala maths-notebook Bingo! Shuffle numbers 1–25 onto your 5×5 card, take turns calling numbers with clever bot pacing, cross off called numbers, and complete 5 rows, columns, or diagonals first.',
+    category: 'Paper & Pen',
+    tags: ['Paper & Pen', 'Party', 'Nostalgia'],
+    minPlayers: 2,
+    maxPlayers: 6,
+    estimatedMinutes: '3–6 min',
+    icon: '🔢',
+    accentColor: '#9B6B0D',
+    badgeBg: '#FDF5E2',
+    status: 'live',
+    setupComponent: BingoSetupSlot,
+    component: BingoGame,
+  },
 ];
 
-export const GAMES_REGISTRY: GameDefinition[] = RAW_GAMES_REGISTRY.map((g) => {
-  const mlCopy = MALAYALAM_GAME_COPY[g.id];
-  return {
-    ...g,
-    malayalamDescription: mlCopy?.malayalamDescription ?? g.description,
-    malayalamHowToPlay: mlCopy?.malayalamHowToPlay ?? g.howToPlay ?? [],
-  };
-});
+/**
+ * Pinned homepage order — these games always appear first, in this exact order.
+ */
+const HOME_TOP_ORDER = ['kallanum-policeum', 'pambum-koniyum', 'bingo', 'sos-notebook'];
+
+function byHomeTopOrder(a: RawGameDefinition, b: RawGameDefinition): number {
+  const ai = HOME_TOP_ORDER.indexOf(a.id);
+  const bi = HOME_TOP_ORDER.indexOf(b.id);
+  if (ai !== -1 && bi !== -1) return ai - bi;
+  if (ai !== -1) return -1;
+  if (bi !== -1) return 1;
+  return 0;
+}
+
+export const GAMES_REGISTRY: GameDefinition[] = [...RAW_GAMES_REGISTRY]
+  .sort(byHomeTopOrder)
+  .map((g) => {
+    const mlCopy = MALAYALAM_GAME_COPY[g.id];
+    return {
+      ...g,
+      malayalamDescription: mlCopy?.malayalamDescription ?? g.description,
+      malayalamHowToPlay: mlCopy?.malayalamHowToPlay ?? g.howToPlay ?? [],
+    };
+  });
 
 export function getGameById(id: string): GameDefinition | undefined {
   return GAMES_REGISTRY.find((g) => g.id === id);

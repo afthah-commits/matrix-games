@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Clock, Flame } from 'lucide-react';
+import { Clock, Flame, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -10,6 +11,7 @@ import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
 import { getAvatarMeta } from '../../utils/avatars';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   createInitialQuickMathState,
@@ -22,9 +24,11 @@ import type { QuickMathGameState } from './types';
 export function QuickMathGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as QuickMathGameState | null | undefined;
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -104,8 +108,8 @@ export function QuickMathGame(_props: GameComponentProps) {
         let changed = false;
 
         for (const bot of dueBots) {
-          if ((gs.frozenUntil[bot.id] ?? 0) > now) continue;
-          const qIdx = gs.questionIndex[bot.id] ?? 0;
+          if (((gs.frozenUntil || {})[bot.id] ?? 0) > now) continue;
+          const qIdx = (gs.questionIndex || {})[bot.id] ?? 0;
           const q = generateMathQuestion(gs.seed, qIdx, gs.settings.difficulty);
           const correct = Math.random() < 0.88;
           const pick = correct
@@ -133,13 +137,18 @@ export function QuickMathGame(_props: GameComponentProps) {
   const handleOptionTap = async (option: number) => {
     if (!gameState || gameState.phase !== 'playing') return;
     const now = Date.now();
-    if ((gameState.frozenUntil[profile.id] ?? 0) > now) return;
+    if (((gameState.frozenUntil || {})[profile.id] ?? 0) > now) return;
 
-    const myIdx = gameState.questionIndex[profile.id] ?? 0;
+    const myIdx = (gameState.questionIndex || {})[profile.id] ?? 0;
     const q = generateMathQuestion(gameState.seed, myIdx, gameState.settings.difficulty);
     const isRight = option === q.answer;
-    if (isRight) sound.playPop();
-    else sound.playBombSplat();
+    if (isRight) {
+      sound.playPop();
+      navigator.vibrate?.(25);
+    } else {
+      sound.playBombSplat();
+      navigator.vibrate?.(45);
+    }
 
     await mutateRoomState<QuickMathGameState>((curr) => {
       const gs = curr.gameState;
@@ -196,32 +205,37 @@ export function QuickMathGame(_props: GameComponentProps) {
   }
 
   const secondsLeft = Math.max(0, Math.ceil((gameState.endsAt - nowTick) / 1000));
-  const myQIdx = gameState.questionIndex[profile.id] ?? 0;
-  const myStreak = gameState.streaks[profile.id] ?? 0;
+  const qIndexMap = gameState.questionIndex || {};
+  const streaksMap = gameState.streaks || {};
+  const frozenMap = gameState.frozenUntil || {};
+  const scoresMap = gameState.scores || {};
+  const playerOrder = gameState.playerOrder || [];
+  const myQIdx = qIndexMap[profile.id] ?? 0;
+  const myStreak = streaksMap[profile.id] ?? 0;
   const myMult = getComboMultiplier(myStreak);
-  const myFrozen = (gameState.frozenUntil[profile.id] ?? 0) > nowTick;
+  const myFrozen = (frozenMap[profile.id] ?? 0) > nowTick;
   const myQ = generateMathQuestion(gameState.seed, myQIdx, gameState.settings.difficulty);
 
-  const sortedLeaders = [...gameState.playerOrder].sort(
-    (a, b) => (gameState.scores[b] ?? 0) - (gameState.scores[a] ?? 0)
+  const sortedLeaders = [...playerOrder].sort(
+    (a, b) => (scoresMap[b] ?? 0) - (scoresMap[a] ?? 0)
   );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#EEF4FB] px-2.5 py-1 text-xs font-extrabold text-[#1E3A5F]">
-            {gameState.settings.difficulty === 'arithmetic' ? 'Speed + − ×' : 'Brain Teaser'}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#EEF4FB] px-2 py-0.5 text-[11px] font-extrabold text-[#1E3A5F] sm:text-xs">
+            {gameState.settings.difficulty === 'arithmetic' ? 'വേഗ ഗണിതം' : 'ലോജിക്'}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
             <Flame className="h-3.5 w-3.5 text-[#C84B31]" />
-            Streak: {myStreak} ({myMult}×)
+            സ്ട്രീക്ക്: {myStreak} ({myMult}×)
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${
               secondsLeft <= 10
                 ? 'bg-[#FCEAEA] text-[#C84B31] animate-pulse'
                 : 'bg-[#E8F3EB] text-[#2E6F40]'
@@ -230,11 +244,27 @@ export function QuickMathGame(_props: GameComponentProps) {
             <Clock className="h-3.5 w-3.5" />
             {secondsLeft}s
           </div>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -242,37 +272,37 @@ export function QuickMathGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col gap-2 lg:col-span-8">
           {/* Live Sprint Leaderboard Strip */}
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
             {sortedLeaders.slice(0, 4).map((pid, idx) => {
               const pl = playerMap[pid];
               const av = getAvatarMeta(pl?.avatar || 'chaya');
-              const sc = gameState.scores[pid] ?? 0;
+              const sc = scoresMap[pid] ?? 0;
               return (
                 <div
                   key={pid}
-                  className={`flex flex-1 min-w-[140px] items-center justify-between rounded-2xl border px-3 py-2 ${
+                  className={`flex items-center justify-between rounded-xl border px-2.5 py-1 sm:rounded-2xl sm:px-3 sm:py-2 ${
                     pid === profile.id
                       ? 'border-[#1E3A5F] bg-[#EEF4FB]'
                       : 'border-[#E2DCD0] bg-white'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="text-xs font-black text-[#9B6B0D]">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-[11px] font-black text-[#9B6B0D]">
                       #{idx + 1}
                     </span>
                     <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm ${av.bgClass}`}
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs sm:h-7 sm:w-7 sm:text-sm ${av.bgClass}`}
                     >
                       {av.emoji}
                     </span>
-                    <span className="truncate text-xs font-bold text-[#1E3A5F]">
+                    <span className="truncate text-[11px] font-bold text-[#1E3A5F] sm:text-xs">
                       {pl?.name ?? 'Player'}
                     </span>
                   </div>
-                  <span className="font-display text-sm font-black text-[#2E6F40]">
+                  <span className="font-display text-xs font-black text-[#2E6F40] sm:text-sm">
                     {sc}
                   </span>
                 </div>
@@ -281,32 +311,36 @@ export function QuickMathGame(_props: GameComponentProps) {
           </div>
 
           {/* Ruled Math Notebook Question Card */}
-          <div className="paper-card relative flex flex-col items-center gap-5 border-2 border-[#1E3A5F]/15 bg-[#FFFDF8] p-5 sm:p-8">
-            <div className="flex w-full items-center justify-between text-xs font-bold text-[#64748B]">
-              <span>Question #{myQIdx + 1}</span>
-              <span>Your Score: {gameState.scores[profile.id] ?? 0} pts</span>
+          <div
+            data-testid="quickmath-card"
+            className={`relative flex flex-col items-center gap-3 rounded-3xl border-2 p-3.5 shadow-[0_6px_0_#1E2433] sm:gap-5 sm:p-7 ${theme.boardBg} ${theme.boardBorder}`}
+          >
+            <div className="flex w-full items-center justify-between text-xs font-bold text-white/95">
+              <span>ചോദ്യം #{myQIdx + 1}</span>
+              <span>നിങ്ങളുടെ സ്കോർ: {scoresMap[profile.id] ?? 0}</span>
             </div>
 
-            <div className="rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-white px-6 py-5 text-center shadow-inner">
-              <div className="font-display text-3xl font-black tracking-wide text-[#1E3A5F] sm:text-4xl">
+            <div className="w-full max-w-[340px] rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-3.5 text-center shadow-inner sm:px-6 sm:py-5">
+              <div className="font-display text-2xl font-black tracking-wide text-[#1E3A5F] sm:text-4xl">
                 {myQ.prompt}
               </div>
             </div>
 
             {myFrozen && (
-              <div className="rounded-xl bg-[#FCEAEA] px-4 py-2 text-xs font-extrabold text-[#C84B31] animate-pulse">
-                💦 Ink Blot Freeze! Wait a moment...
+              <div className="rounded-xl bg-[#FCEAEA] px-3 py-1.5 text-xs font-extrabold text-[#C84B31] animate-pulse">
+                💦 അയ്യോ ഫ്രീസ്! അല്പം കാത്തിരിക്കൂ...
               </div>
             )}
 
-            <div className="grid w-full max-w-[440px] grid-cols-2 gap-3">
-              {myQ.options.map((opt) => (
+            <div className="grid w-full max-w-[360px] grid-cols-2 gap-2.5 sm:max-w-[440px] sm:gap-3">
+              {myQ.options.map((opt, idx) => (
                 <button
                   key={`${myQIdx}-${opt}`}
                   type="button"
+                  data-testid={`quickmath-opt-${idx}`}
                   disabled={myFrozen}
                   onClick={() => void handleOptionTap(opt)}
-                  className={`flex min-h-[64px] items-center justify-center rounded-2xl border-2 font-display text-2xl font-black transition ${
+                  className={`flex min-h-[50px] touch-manipulation select-none items-center justify-center rounded-2xl border-2 font-display text-xl font-black transition sm:min-h-[64px] sm:text-2xl ${
                     myFrozen
                       ? 'border-slate-200 bg-slate-100 text-slate-400'
                       : 'border-[#1E3A5F]/25 bg-white text-[#1E3A5F] shadow-sm hover:border-[#2E6F40] hover:bg-[#E8F3EB]/40 active:scale-95'
@@ -317,15 +351,16 @@ export function QuickMathGame(_props: GameComponentProps) {
               ))}
             </div>
 
-            <p className="text-center text-xs font-semibold text-[#64748B]">
+            <p className="line-clamp-1 text-center text-[11px] font-semibold text-white/90 sm:text-xs">
               {gameState.lastAction}
             </p>
           </div>
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

@@ -66,17 +66,22 @@ export function guessHangmanLetter(
   playerName: string
 ): HangmanGameState | null {
   if (state.phase !== 'playing') return null;
+  const playerOrder = state.playerOrder || [];
+  const guessedLetters = state.guessedLetters || [];
+  const wrongLetters = state.wrongLetters || [];
+  const scoresMap = state.scores || {};
+
   if (
     state.settings.mode === 'competitive' &&
-    state.playerOrder[state.currentTurnIdx] !== playerId
+    playerOrder[state.currentTurnIdx] !== playerId
   ) {
     return null;
   }
 
   const letter = rawLetter.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
-  if (!letter || state.guessedLetters.includes(letter)) return null;
+  if (!letter || guessedLetters.includes(letter)) return null;
 
-  const nextGuessed = [...state.guessedLetters, letter];
+  const nextGuessed = [...guessedLetters, letter];
   const occurrences = state.secretWord
     .split('')
     .filter((ch) => ch === letter).length;
@@ -85,8 +90,8 @@ export function guessHangmanLetter(
     const pts = occurrences * 10;
     const solved = isWordSolved(state.secretWord, nextGuessed);
     const nextScores = {
-      ...state.scores,
-      [playerId]: (state.scores[playerId] ?? 0) + pts + (solved ? 15 : 0),
+      ...scoresMap,
+      [playerId]: (scoresMap[playerId] ?? 0) + pts + (solved ? 15 : 0),
     };
 
     const nextPhase = solved
@@ -102,17 +107,17 @@ export function guessHangmanLetter(
       scores: nextScores,
       roundWon: solved,
       lastAction: solved
-        ? `🌴 Word Rescued! ${playerName} completed "${state.secretWord}" (+${pts + 15} pts)!`
-        : `${playerName} found ${occurrences}× "${letter}" (+${pts} pts)`,
+        ? `🌴 വാക്ക് കണ്ടെത്തി! ${playerName}: "${state.secretWord}" (+${pts + 15})`
+        : `${playerName}: "${letter}" ×${occurrences} (+${pts})`,
     };
   }
 
-  const nextWrong = [...state.wrongLetters, letter];
+  const nextWrong = [...wrongLetters, letter];
   const nextLives = Math.max(0, state.livesLeft - 1);
   const failed = nextLives === 0;
   const nextTurnIdx =
-    state.settings.mode === 'competitive'
-      ? (state.currentTurnIdx + 1) % state.playerOrder.length
+    state.settings.mode === 'competitive' && playerOrder.length > 0
+      ? (state.currentTurnIdx + 1) % playerOrder.length
       : state.currentTurnIdx;
 
   const nextPhase = failed
@@ -130,8 +135,8 @@ export function guessHangmanLetter(
     currentTurnIdx: nextTurnIdx,
     roundWon: false,
     lastAction: failed
-      ? `🥥 All coconuts dropped! Word was "${state.secretWord}".`
-      : `🥥 Oops! "${letter}" dropped a coconut (${nextLives} left)`,
+      ? `🥥 തേങ്ങ എല്ലാം വീണു! വാക്ക്: "${state.secretWord}"`
+      : `🥥 "${letter}" തെറ്റാണ്! (${nextLives} ബാക്കി)`,
   };
 }
 
@@ -201,8 +206,9 @@ export function solveHangmanWord(
 const BOT_PRIORITY_LETTERS = 'ETAOINSHRDLCUMWFGYPBVKJXQZ'.split('');
 
 export function pickHangmanBotLetter(state: HangmanGameState): string | null {
+  const guessed = state.guessedLetters || [];
   const remaining = BOT_PRIORITY_LETTERS.filter(
-    (ch) => !state.guessedLetters.includes(ch)
+    (ch) => !guessed.includes(ch)
   );
   if (remaining.length === 0) return null;
   const pool = remaining.slice(0, 6);

@@ -241,6 +241,27 @@ export function normalizeGameState(gameId: string, rawState: unknown): unknown {
       gs.coins = ensureArray(gs.coins);
       break;
     }
+    case 'bingo': {
+      gs.playerOrder = ensureArray(gs.playerOrder);
+      gs.calledNumbers = ensureArray(gs.calledNumbers);
+      gs.scores = ensureRecord(gs.scores);
+      gs.readyPlayers = ensureRecord(gs.readyPlayers);
+      const rawCards = ensureRecord<unknown>(gs.cards);
+      const cards: Record<string, number[]> = {};
+      for (const [pid, card] of Object.entries(rawCards)) {
+        const values = ensureArray<number>(card);
+        cards[pid] =
+          values.length === 25 ? values : Array.from({ length: 25 }, (_, i) => values[i] ?? 0);
+      }
+      gs.cards = cards;
+      const rawLines = ensureRecord<unknown>(gs.linesByPlayer);
+      const linesByPlayer: Record<string, string[]> = {};
+      for (const [pid, lines] of Object.entries(rawLines)) {
+        linesByPlayer[pid] = ensureArray<string>(lines);
+      }
+      gs.linesByPlayer = linesByPlayer;
+      break;
+    }
     case 'tambola': {
       gs.calledNumbers = ensureArray(gs.calledNumbers);
       gs.turnOrder = ensureArray(gs.turnOrder);

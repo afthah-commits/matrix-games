@@ -938,6 +938,40 @@ export function GameThumbnail({
       );
       break;
 
+    case 'bingo':
+      scene = (
+        <g>
+          <rect width="240" height="120" fill="#FFFDF8" />
+          <g transform="translate(58,12)">
+            {[0, 1, 2, 3, 4].map((r) =>
+              [0, 1, 2, 3, 4].map((c) => {
+                const crossed = (r === 1 && c !== 4) || (c === 2 && r !== 4);
+                return (
+                  <rect
+                    key={`${r}-${c}`}
+                    x={c * 22}
+                    y={r * 20}
+                    width="22"
+                    height="20"
+                    fill={crossed ? '#E8F3EB' : '#FAF7F0'}
+                    stroke="#94A3B8"
+                    strokeWidth="1.2"
+                  />
+                );
+              })
+            )}
+            <line x1="8" y1="30" x2="86" y2="30" stroke="#C84B31" strokeWidth="3" strokeLinecap="round" />
+            <line x1="55" y1="8" x2="55" y2="92" stroke="#C84B31" strokeWidth="3" strokeLinecap="round" />
+            <text x="99" y="20" textAnchor="middle" fontSize="11" fontWeight="900" fill="#2E6F40">B</text>
+            <text x="99" y="36" textAnchor="middle" fontSize="11" fontWeight="900" fill="#2E6F40">I</text>
+            <text x="99" y="52" textAnchor="middle" fontSize="11" fontWeight="900" fill="#2E6F40">N</text>
+            <text x="99" y="68" textAnchor="middle" fontSize="11" fontWeight="900" fill="#2E6F40">G</text>
+            <text x="99" y="84" textAnchor="middle" fontSize="11" fontWeight="900" fill="#2E6F40">O</text>
+          </g>
+        </g>
+      );
+      break;
+
     case 'quick-math':
       scene = (
         <g>

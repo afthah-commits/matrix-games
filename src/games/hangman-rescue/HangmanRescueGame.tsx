@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti';
-import { Lightbulb, RotateCcw, Sparkles } from 'lucide-react';
+import { Lightbulb, MessageSquare, RotateCcw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
 import { ReactionBar } from '../../components/room/ReactionBar';
 import { ScoreboardDrawer } from '../../components/room/ScoreboardDrawer';
@@ -9,6 +10,7 @@ import { getBotThinkDelayMs } from '../../utils/botPacing';
 import { useSound } from '../../context/SoundContext';
 import type { GameComponentProps } from '../../types/hub';
 import type { Player } from '../../types/room';
+import { useBoardTheme } from '../../utils/boardThemes';
 import { FinalPodium } from '../kallanum-policeum/components/FinalPodium';
 import {
   createHangmanRoundState,
@@ -39,7 +41,7 @@ function CoconutTreeIllustration({ livesLeft, maxLives }: { livesLeft: number; m
   return (
     <svg
       viewBox="0 0 220 170"
-      className="h-36 w-48 shrink-0 sm:h-40 sm:w-52"
+      className="h-24 w-32 shrink-0 sm:h-40 sm:w-52"
       aria-label={`Coconut tree with ${livesLeft} of ${maxLives} coconuts remaining`}
     >
       {/* Sun & Clouds */}
@@ -104,10 +106,12 @@ function CoconutTreeIllustration({ livesLeft, maxLives }: { livesLeft: number; m
 export function HangmanRescueGame(_props: GameComponentProps) {
   const { room, playersList, profile, isHost, mutateRoomState } = useRoom();
   const { sound } = useSound();
+  const { themeId, theme, cycleTheme } = useBoardTheme();
 
   const gameState = room?.gameState as HangmanGameState | null | undefined;
   const [solveInput, setSolveInput] = useState('');
   const [showSolveBox, setShowSolveBox] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -119,7 +123,7 @@ export function HangmanRescueGame(_props: GameComponentProps) {
 
   const phase = gameState?.phase ?? null;
   const livesLeft = gameState?.livesLeft ?? 7;
-  const guessedCount = gameState?.guessedLetters.length ?? 0;
+  const guessedCount = gameState?.guessedLetters?.length ?? 0;
 
   useEffect(() => {
     if (phase === 'podium') {
@@ -161,8 +165,10 @@ export function HangmanRescueGame(_props: GameComponentProps) {
       if (res?.gameState) {
         if (res.gameState.livesLeft < livesLeft) {
           sound.playBombSplat();
+          navigator.vibrate?.(45);
         } else {
           sound.playGuessCorrect();
+          navigator.vibrate?.(25);
         }
       }
     },
@@ -171,7 +177,7 @@ export function HangmanRescueGame(_props: GameComponentProps) {
 
   // Practice Bot guessing
   const activeTurnId = gameState
-    ? gameState.playerOrder[gameState.currentTurnIdx] ?? null
+    ? (gameState.playerOrder || [])[gameState.currentTurnIdx] ?? null
     : null;
   const botPlayers = useMemo(() => playersList.filter((p) => p.isBot), [playersList]);
 
@@ -304,34 +310,50 @@ export function HangmanRescueGame(_props: GameComponentProps) {
     gameState.phase === 'playing' &&
     (gameState.settings.mode === 'coop' || activeTurnId === profile.id);
   const turnPlayer = activeTurnId ? playerMap[activeTurnId] : undefined;
-  const guessedSet = new Set(gameState.guessedLetters);
-  const wrongSet = new Set(gameState.wrongLetters);
+  const guessedSet = new Set(gameState.guessedLetters || []);
+  const wrongSet = new Set(gameState.wrongLetters || []);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-6xl flex-col gap-3 px-3 py-3 sm:px-4">
-      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#E8F3EB] px-2.5 py-1 text-xs font-extrabold text-[#2E6F40]">
-            Word {gameState.roundNumber} / {gameState.totalRounds}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span className="shrink-0 rounded-lg bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-extrabold text-[#2E6F40] sm:text-xs">
+            വാക്ക് {gameState.roundNumber}/{gameState.totalRounds}
           </span>
-          <span className="text-xs font-bold text-[#1E3A5F]">
+          <span className="truncate text-xs font-bold text-[#1E3A5F]">
             {gameState.settings.mode === 'coop'
-              ? 'Co-op Rescue'
+              ? 'സഹകരിച്ച് കണ്ടെത്താം!'
               : activeTurnId === profile.id
-                ? 'Your Turn to Guess!'
-                : `${turnPlayer?.name ?? 'Player'}'s Turn`}
+                ? 'നിങ്ങളുടെ ഊഴം!'
+                : `${turnPlayer?.name ?? 'Player'}...`}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-[#FDF5E2] px-2.5 py-1 text-xs font-extrabold text-[#9B6B0D]">
-            🥥 {gameState.livesLeft} / {gameState.maxLives} Left
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="rounded-full bg-[#FDF5E2] px-2 py-0.5 text-[11px] font-extrabold text-[#9B6B0D] sm:text-xs">
+            🥥 {gameState.livesLeft}/{gameState.maxLives}
           </span>
+          <BoardThemeButton
+            themeId={themeId}
+            theme={theme}
+            onCycle={() => {
+              sound.playPop();
+              cycleTheme();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2 py-1 text-xs font-bold text-[#1E3A5F] lg:hidden"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            ചാറ്റ്
+          </button>
           {isHost && (
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="min-h-[38px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
+              className="min-h-[36px] rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1 text-xs font-bold text-[#64748B]"
             >
               Lobby
             </button>
@@ -339,34 +361,39 @@ export function HangmanRescueGame(_props: GameComponentProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12 lg:gap-3">
+        <div className="flex flex-col gap-2 lg:col-span-8">
           {/* Tree + Word Card */}
-          <div className="paper-card flex flex-col items-center gap-4 p-4 sm:flex-row sm:justify-between">
-            <CoconutTreeIllustration
-              livesLeft={gameState.livesLeft}
-              maxLives={gameState.maxLives}
-            />
+          <div
+            data-testid="hangman-word-card"
+            className={`flex flex-row items-center justify-between gap-2 rounded-3xl border-2 p-2.5 shadow-sm sm:gap-4 sm:p-4 ${theme.boardBg} ${theme.boardBorder}`}
+          >
+            <div className="rounded-2xl bg-white/95 p-1">
+              <CoconutTreeIllustration
+                livesLeft={gameState.livesLeft}
+                maxLives={gameState.maxLives}
+              />
+            </div>
 
-            <div className="flex flex-1 flex-col items-center gap-3 text-center">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FB] px-3 py-1 text-xs font-bold text-[#1E3A5F]">
-                <Lightbulb className="h-3.5 w-3.5 text-[#D99B26]" />
-                Hint: {gameState.hint}
+            <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+              <div className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#EEF4FB] px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F] sm:text-xs">
+                <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#D99B26]" />
+                <span className="truncate">{gameState.hint}</span>
               </div>
 
               {/* Ruled Word Blanks */}
-              <div className="flex flex-wrap justify-center gap-x-4 gap-y-2.5">
+              <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 sm:gap-x-4 sm:gap-y-2.5">
                 {gameState.secretWord.split(' ').map((wordPart, wIdx) => (
-                  <div key={wIdx} className="flex flex-wrap justify-center gap-1.5">
+                  <div key={wIdx} className="flex flex-wrap justify-center gap-1 sm:gap-1.5">
                     {wordPart.split('').map((ch, cIdx) => {
                       const revealed =
                         guessedSet.has(ch) || gameState.phase !== 'playing';
                       return (
                         <span
                           key={`${wIdx}-${cIdx}`}
-                          className={`flex h-10 w-8 items-center justify-center rounded-lg border-b-4 font-display text-xl font-black sm:h-11 sm:w-9 ${
+                          className={`flex h-8 w-6 items-center justify-center rounded-md border-b-4 font-display text-base font-black sm:h-11 sm:w-9 sm:rounded-lg sm:text-xl ${
                             revealed
-                              ? 'border-[#2E6F40] bg-[#E8F3EB]/70 text-[#1E3A5F]'
+                              ? 'border-[#2E6F40] bg-[#E8F3EB] text-[#1E3A5F]'
                               : 'border-[#1E3A5F]/45 bg-[#FAF6EE] text-transparent'
                           }`}
                         >
@@ -378,46 +405,49 @@ export function HangmanRescueGame(_props: GameComponentProps) {
                 ))}
               </div>
 
-              <p className="text-xs font-bold text-[#64748B]">
+              <p className="line-clamp-1 text-[11px] font-bold text-white/95 sm:text-xs">
                 {gameState.lastAction}
               </p>
             </div>
           </div>
 
           {gameState.phase === 'roundEnd' ? (
-            <div className="paper-card space-y-3 border-2 border-[#2E6F40]/40 bg-[#F4FAF5] p-4 text-center">
-              <h3 className="font-display text-lg font-extrabold text-[#1E3A5F]">
+            <div className="paper-card space-y-2 border-2 border-[#2E6F40]/40 bg-[#F4FAF5] p-3 text-center sm:space-y-3 sm:p-4">
+              <h3 className="font-display text-base font-extrabold text-[#1E3A5F] sm:text-lg">
                 {gameState.lastAction}
               </h3>
               {isHost ? (
                 <button
                   type="button"
                   onClick={handleNextRound}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#2E6F40] px-5 py-3 text-sm font-extrabold text-white shadow"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#2E6F40] px-5 py-2 text-sm font-extrabold text-white shadow sm:min-h-[48px]"
                 >
                   <RotateCcw className="h-4 w-4" />
-                  Next Word ({gameState.roundNumber + 1}/{gameState.totalRounds})
+                  അടുത്ത വാക്ക് ({gameState.roundNumber + 1}/{gameState.totalRounds})
                 </button>
               ) : (
                 <p className="text-xs font-semibold text-[#64748B]">
-                  Waiting for Host to deal the next word...
+                  ഹോസ്റ്റിനായി കാത്തിരിക്കുന്നു...
                 </p>
               )}
             </div>
           ) : (
-            <div className="paper-card sticky bottom-2 z-20 space-y-3 p-3 sm:static sm:p-4">
+            <div
+              data-testid="hangman-keyboard"
+              className="paper-card space-y-2 p-2.5 sm:space-y-3 sm:p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1E3A5F]">
-                  {canAct ? 'Tap a letter to guess:' : 'Wait for your turn...'}
+                  {canAct ? 'അക്ഷരം തൊടൂ:' : 'ഊഴത്തിനായി കാത്തിരിക്കൂ...'}
                 </span>
                 {canAct && (
                   <button
                     type="button"
                     onClick={() => setShowSolveBox((v) => !v)}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#FDF5E2] px-3 py-1.5 text-xs font-extrabold text-[#9B6B0D] hover:bg-[#F9E8BE]"
+                    className="inline-flex min-h-[34px] touch-manipulation items-center gap-1 rounded-xl bg-[#FDF5E2] px-2.5 py-1 text-[11px] font-extrabold text-[#9B6B0D] hover:bg-[#F9E8BE] sm:text-xs"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    Solve Full Word (+30 pts)
+                    മുഴുവൻ വാക്ക് (+30)
                   </button>
                 )}
               </div>
@@ -428,12 +458,12 @@ export function HangmanRescueGame(_props: GameComponentProps) {
                     type="text"
                     value={solveInput}
                     onChange={(e) => setSolveInput(e.target.value)}
-                    placeholder="Type complete answer..."
-                    className="min-h-[46px] flex-1 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-bold uppercase text-[#1E3A5F] focus:border-[#2E6F40] focus:outline-none"
+                    placeholder="മുഴുവൻ വാക്ക്..."
+                    className="min-h-[42px] flex-1 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-bold uppercase text-[#1E3A5F] focus:border-[#2E6F40] focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="min-h-[46px] rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white"
+                    className="min-h-[42px] rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white"
                   >
                     Rescue!
                   </button>
@@ -441,7 +471,7 @@ export function HangmanRescueGame(_props: GameComponentProps) {
               )}
 
               {/* Mobile Ink-Stamp A-Z Keyboard */}
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex flex-col items-center gap-1 sm:gap-1.5">
                 {KEYBOARD_ROWS.map((row, rIdx) => (
                   <div key={rIdx} className="flex w-full justify-center gap-1">
                     {row.map((letter) => {
@@ -451,9 +481,10 @@ export function HangmanRescueGame(_props: GameComponentProps) {
                         <button
                           key={letter}
                           type="button"
+                          data-testid={`hangman-key-${letter}`}
                           disabled={!canAct || used}
                           onClick={() => void handleGuessLetter(letter)}
-                          className={`flex min-h-[44px] flex-1 max-w-[38px] items-center justify-center rounded-lg border text-sm font-extrabold transition sm:max-w-[44px] ${
+                          className={`flex min-h-[38px] flex-1 max-w-[36px] touch-manipulation select-none items-center justify-center rounded-lg border text-xs font-extrabold transition sm:min-h-[44px] sm:max-w-[44px] sm:text-sm ${
                             wasWrong
                               ? 'border-[#FCA5A5] bg-[#FCEAEA] text-[#C84B31]/55 line-through'
                               : used
@@ -472,11 +503,12 @@ export function HangmanRescueGame(_props: GameComponentProps) {
               </div>
             </div>
           )}
+
+          <ReactionBar />
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-4">
+        <div className={`${drawerOpen ? 'flex' : 'hidden'} flex-col gap-3 lg:col-span-4 lg:flex`}>
           <ScoreboardDrawer />
-          <ReactionBar />
           <MiniChat compact />
         </div>
       </div>

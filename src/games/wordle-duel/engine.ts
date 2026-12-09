@@ -96,12 +96,17 @@ export function submitWordleGuess(
   playerName: string
 ): WordleGameState | null {
   if (state.phase !== 'playing') return null;
-  if (state.finishedPlayers[playerId]) return null;
+  const finishedMap = state.finishedPlayers || {};
+  const guessesMap = state.guesses || {};
+  const solvedMap = state.solvedBy || {};
+  const scoresMap = state.scores || {};
+  const playerOrder = state.playerOrder || [];
+  if (finishedMap[playerId]) return null;
 
   const word = rawWord.toUpperCase().replace(/[^A-Z]/g, '');
   if (word.length !== 5) return null;
 
-  const prevRows = state.guesses[playerId] || [];
+  const prevRows = guessesMap[playerId] || [];
   if (prevRows.length >= 6) return null;
 
   const statuses = evaluateWordleGuess(word, state.secretWord);
@@ -109,17 +114,17 @@ export function submitWordleGuess(
   const didSolve = statuses.every((s) => s === 'correct');
   const didFinish = didSolve || nextRows.length >= 6;
 
-  const nextGuesses = { ...state.guesses, [playerId]: nextRows };
-  const nextFinished = { ...state.finishedPlayers, [playerId]: didFinish };
-  const nextSolved = { ...state.solvedBy, [playerId]: didSolve };
-  const nextScores = { ...state.scores };
+  const nextGuesses = { ...guessesMap, [playerId]: nextRows };
+  const nextFinished = { ...finishedMap, [playerId]: didFinish };
+  const nextSolved = { ...solvedMap, [playerId]: didSolve };
+  const nextScores = { ...scoresMap };
 
   if (didSolve) {
     const guessPts = (7 - nextRows.length) * 15;
     nextScores[playerId] = (nextScores[playerId] ?? 0) + guessPts;
   }
 
-  const allDone = state.playerOrder.every((pid) => nextFinished[pid]);
+  const allDone = playerOrder.every((pid) => nextFinished[pid]);
   const nextPhase = allDone
     ? state.roundNumber >= state.settings.rounds
       ? 'podium'
@@ -134,9 +139,9 @@ export function submitWordleGuess(
     solvedBy: nextSolved,
     scores: nextScores,
     lastAction: didSolve
-      ? `🟩 ${playerName} solved it in ${nextRows.length} guess${nextRows.length === 1 ? '' : 'es'}!`
+      ? `🟩 ${playerName} ${nextRows.length} ശ്രമത്തിൽ കണ്ടെത്തി!`
       : allDone
-        ? `Round ${state.roundNumber} complete! Word was ${state.secretWord}.`
+        ? `റൗണ്ട് ${state.roundNumber} തീർന്നു! വാക്ക്: ${state.secretWord}`
         : state.lastAction,
   };
 }
@@ -145,7 +150,7 @@ export function pickBotWordleGuess(
   state: WordleGameState,
   botId: string
 ): string {
-  const rows = state.guesses[botId] || [];
+  const rows = (state.guesses || {})[botId] || [];
   const used = new Set(rows.map((r) => r.word));
   if (rows.length >= 3 && Math.random() < 0.45) {
     return state.secretWord;

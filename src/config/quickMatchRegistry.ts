@@ -4,6 +4,7 @@ import { createInitialAnjamState } from '../games/anjamkallu/engine';
 import { createInitialArcherState } from '../games/archer-duel/engine';
 import { createInitialAshtapadamState } from '../games/ashtapadam/engine';
 import { createInitialBrickBreakerState } from '../games/brick-breaker/engine';
+import { createInitialBingoState } from '../games/bingo/engine';
 import { createInitialBumperState } from '../games/bumper-arena/engine';
 import { createInitialCarromState } from '../games/carrom-duel/engine';
 import { createInitialCheckersState } from '../games/checkers/engine';
@@ -274,6 +275,8 @@ export function createQuickMatchGameState(
         exactFinish: true,
         bonusOnSix: true,
       });
+    case 'bingo':
+      return createInitialBingoState(ordered, { lineTarget: 5 });
     default:
       return null;
   }

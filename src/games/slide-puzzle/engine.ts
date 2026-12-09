@@ -111,25 +111,28 @@ export function applySlideMove(
   playerName: string
 ): SlidePuzzleGameState | null {
   if (state.phase !== 'playing') return null;
-  const board = state.boards[playerId];
+  const boards = state.boards || {};
+  const movesMap = state.moves || {};
+  const scoresMap = state.scores || {};
+  const board = boards[playerId];
   if (!board) return null;
 
   const nextBoard = slideTileAt(board, state.settings.size, tileIdx);
   if (!nextBoard) return null;
 
-  const nextMoves = (state.moves[playerId] ?? 0) + 1;
+  const nextMoves = (movesMap[playerId] ?? 0) + 1;
   const solved = isPuzzleSolved(nextBoard);
   const nextScore = countCorrectTiles(nextBoard) * 5 + (solved ? 100 : 0);
 
   return {
     ...state,
     phase: solved ? 'podium' : 'playing',
-    boards: { ...state.boards, [playerId]: nextBoard },
-    moves: { ...state.moves, [playerId]: nextMoves },
-    scores: { ...state.scores, [playerId]: nextScore },
+    boards: { ...boards, [playerId]: nextBoard },
+    moves: { ...movesMap, [playerId]: nextMoves },
+    scores: { ...scoresMap, [playerId]: nextScore },
     winnerId: solved ? playerId : null,
     lastAction: solved
-      ? `🎉 ${playerName} solved the puzzle in ${nextMoves} moves!`
+      ? `🎉 ${playerName} ${nextMoves} നീക്കത്തിൽ പൂർത്തിയാക്കി!`
       : state.lastAction,
   };
 }
