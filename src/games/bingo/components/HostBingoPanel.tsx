@@ -22,8 +22,9 @@ export function HostBingoPanel({ playerCount, isHost, onStartMatch }: HostBingoP
           Bingo — 5×5 Notebook
         </h3>
         <p className="text-xs text-[#64748B]">
-          Everyone gets a 5×5 maths notebook card with numbers 1–25. Take turns calling
-          numbers, cross them off, and light up B-I-N-G-O lines. First to 5 lines wins!
+          Everyone gets a blank 5×5 maths notebook card and the numbers 1–25 in a tray.
+          Drag or tap each number into a cell (or hit ഷഫിൾ 🎲 to fill it in one go), lock in
+          with റെഡി ✅, then take turns calling numbers. First to 5 B-I-N-G-O lines wins!
         </p>
       </div>
 

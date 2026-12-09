@@ -1099,9 +1099,9 @@ const RAW_GAMES_REGISTRY: RawGameDefinition[] = [
     id: 'bingo',
     title: 'Bingo — 5×5 Notebook',
     malayalamTitle: 'ബിംഗോ നോട്ട്ബുക്ക്',
-    manglishTagline: 'Shuffle 1–25, call numbers & light up five BINGO lines!',
+    manglishTagline: 'Place 1–25 on your blank card, call numbers & light up five BINGO lines!',
     description:
-      'Classic Kerala maths-notebook Bingo! Shuffle numbers 1–25 onto your 5×5 card, take turns calling numbers with clever bot pacing, cross off called numbers, and complete 5 rows, columns, or diagonals first.',
+      'Classic Kerala maths-notebook Bingo! Fill your blank 5×5 card with 1–25 by drag or tap (or shuffle it in one click), lock in ready, then take turns calling numbers with clever bot pacing, cross off called numbers, and complete 5 rows, columns, or diagonals first.',
     category: 'Paper & Pen',
     tags: ['Paper & Pen', 'Party', 'Nostalgia'],
     minPlayers: 2,

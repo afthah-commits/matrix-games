@@ -19,7 +19,11 @@ export interface BingoGameState {
   phase: BingoPhase;
   settings: BingoSettings;
   playerOrder: string[];
-  /** Each card is a flat 5×5 = 25 length array holding numbers 1..25. */
+  /**
+   * Each card is a flat 5×5 = 25 length array holding numbers 1..25.
+   * `0` marks an empty cell (Firebase RTDB drops `null` array entries, so a
+   * zero is used on the wire instead of null).
+   */
   cards: Record<string, number[]>;
   readyPlayers: Record<string, boolean>;
   scores: Record<string, number>;

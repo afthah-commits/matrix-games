@@ -7,6 +7,8 @@ import type {
 
 export const BINGO_SIZE = 5;
 export const BINGO_MAX_NUMBER = BINGO_SIZE * BINGO_SIZE;
+/** Empty cell marker — RTDB removes null array entries, so zero is used. */
+export const BINGO_EMPTY = 0;
 
 const MALAYALAM_NUMBERS = [
   'ഒന്ന്',
@@ -88,6 +90,15 @@ export function getBingoCallout(num: number): string {
   return `${ml} (${num}) — ${phrase}`;
 }
 
+export function isBingoCellFilled(value: number | null | undefined): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= BINGO_MAX_NUMBER
+  );
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -97,8 +108,43 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+/** A fresh Fisher-Yates permutation of 1..25. */
 export function createShuffledBingoCard(): number[] {
   return shuffle(Array.from({ length: BINGO_MAX_NUMBER }, (_, i) => i + 1));
+}
+
+/** A completely empty 5×5 card — every cell starts blank. */
+export function createEmptyBingoCard(): number[] {
+  return Array.from({ length: BINGO_MAX_NUMBER }, () => BINGO_EMPTY);
+}
+
+function sameCard(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((value, idx) => value === b[idx]);
+}
+
+/** True when all 25 cells hold unique numbers 1..25. */
+export function isBingoCardComplete(card: number[] | undefined): boolean {
+  if (!card || card.length !== BINGO_MAX_NUMBER) return false;
+  const seen = new Set<number>();
+  for (const value of card) {
+    if (!isBingoCellFilled(value) || seen.has(value)) return false;
+    seen.add(value);
+  }
+  return seen.size === BINGO_MAX_NUMBER;
+}
+
+/** Numbers 1..25 that are not yet placed on this card, lowest first. */
+export function getTrayNumbers(card: number[]): number[] {
+  const placed = new Set(card.filter(isBingoCellFilled));
+  return Array.from({ length: BINGO_MAX_NUMBER }, (_, i) => i + 1).filter(
+    (num) => !placed.has(num)
+  );
+}
+
+/** Lowest number that is still waiting in the tray. */
+export function getNextTrayNumber(card: number[]): number | null {
+  return getTrayNumbers(card)[0] ?? null;
 }
 
 /** Defensive card reader — RTDB can strip or re-key arrays. */
@@ -115,20 +161,22 @@ export function normalizeBingoCard(raw: unknown): number[] {
     }
   }
 
-  const numbers = values.map((v) => (typeof v === 'number' && v > 0 ? v : 0));
-  const isValid =
-    numbers.length === BINGO_MAX_NUMBER &&
-    numbers.every((n) => n >= 1 && n <= BINGO_MAX_NUMBER) &&
-    new Set(numbers).size === BINGO_MAX_NUMBER;
-
-  if (isValid) return numbers;
-  return Array.from({ length: BINGO_MAX_NUMBER }, (_, i) => i + 1);
+  const out = createEmptyBingoCard();
+  const seen = new Set<number>();
+  for (let i = 0; i < BINGO_MAX_NUMBER; i += 1) {
+    const value = values[i];
+    if (isBingoCellFilled(value as number) && !seen.has(value as number)) {
+      out[i] = value as number;
+      seen.add(value as number);
+    }
+  }
+  return out;
 }
 
 export function getCompletedLineIds(card: number[], calledNumbers: number[]): string[] {
   const calledSet = new Set(calledNumbers || []);
   return BINGO_LINES.filter((line) =>
-    line.cells.every((idx) => calledSet.has(card[idx]))
+    line.cells.every((idx) => isBingoCellFilled(card[idx]) && calledSet.has(card[idx]))
   ).map((line) => line.id);
 }
 
@@ -143,6 +191,13 @@ function coupleCards(
   return out;
 }
 
+function clearReady(
+  readyPlayers: Record<string, boolean> | undefined,
+  playerId: string
+): Record<string, boolean> {
+  return { ...(readyPlayers || {}), [playerId]: false };
+}
+
 export function createInitialBingoState(
   players: Player[],
   settings?: Partial<BingoSettings>
@@ -155,7 +210,8 @@ export function createInitialBingoState(
   const linesByPlayer: Record<string, string[]> = {};
 
   for (const pid of playerOrder) {
-    cards[pid] = createShuffledBingoCard();
+    // Classic Kerala notebook rule: the grid starts completely blank.
+    cards[pid] = createEmptyBingoCard();
     readyPlayers[pid] = false;
     scores[pid] = 0;
     linesByPlayer[pid] = [];
@@ -171,50 +227,132 @@ export function createInitialBingoState(
     linesByPlayer,
     calledNumbers: [],
     currentCall: null,
-    lastCallout: 'നമ്പറുകൾ കുലുക്കി വയ്ക്കൂ... എല്ലാവരും തയ്യാറാകട്ടെ!',
+    lastCallout: 'ഒന്ന് മുതൽ 25 വരെ കളങ്ങളിൽ തട്ടി വയ്ക്കൂ — അല്ലെങ്കിൽ ഷഫിൾ അമർത്തൂ!',
     turnIndex: 0,
     winnerId: null,
   };
 }
 
+/**
+ * Fills every cell with a fresh shuffle. The new arrangement is guaranteed to
+ * differ from the current one, so the button always does something visible.
+ */
 export function shuffleBingoCard(
   state: BingoGameState,
   playerId: string
 ): BingoGameState | null {
   if (state.phase !== 'arrange') return null;
-  if (!(state.playerOrder || []).includes(playerId)) return null;
   const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+
   const cards = coupleCards(state.cards, playerOrder);
-  cards[playerId] = createShuffledBingoCard();
-  return {
-    ...state,
-    cards,
-    readyPlayers: { ...(state.readyPlayers || {}), [playerId]: false },
-  };
+  const current = cards[playerId];
+  const rivals = playerOrder
+    .filter((pid) => pid !== playerId)
+    .map((pid) => cards[pid]);
+
+  let next = createShuffledBingoCard();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const clashes = rivals.some((rival) => isBingoCardComplete(rival) && sameCard(rival, next));
+    if (!sameCard(current, next) && !clashes) break;
+    next = createShuffledBingoCard();
+  }
+  if (isBingoCardComplete(current) && sameCard(current, next)) {
+    next = [...current.slice(1), current[0]];
+  }
+
+  cards[playerId] = next;
+  return { ...state, cards, readyPlayers: clearReady(state.readyPlayers, playerId) };
 }
 
-export function swapBingoCells(
+/** Empties all 25 cells back into the 1..25 tray. */
+export function clearBingoCard(
   state: BingoGameState,
-  playerId: string,
-  a: number,
-  b: number
+  playerId: string
 ): BingoGameState | null {
   if (state.phase !== 'arrange') return null;
-  if (a === b) return null;
-  if (a < 0 || b < 0 || a >= BINGO_MAX_NUMBER || b >= BINGO_MAX_NUMBER) return null;
+  const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+
+  const cards = coupleCards(state.cards, playerOrder);
+  cards[playerId] = createEmptyBingoCard();
+  return { ...state, cards, readyPlayers: clearReady(state.readyPlayers, playerId) };
+}
+
+/** Places one tray number into an empty cell. */
+export function placeBingoNumber(
+  state: BingoGameState,
+  playerId: string,
+  num: number,
+  cellIndex: number
+): BingoGameState | null {
+  if (state.phase !== 'arrange') return null;
+  const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+  if (!isBingoCellFilled(num)) return null;
+  if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= BINGO_MAX_NUMBER) {
+    return null;
+  }
+
+  const cards = coupleCards(state.cards, playerOrder);
+  const card = [...cards[playerId]];
+  if (isBingoCellFilled(card[cellIndex])) return null;
+  if (card.includes(num)) return null;
+
+  card[cellIndex] = num;
+  cards[playerId] = card;
+  return { ...state, cards, readyPlayers: clearReady(state.readyPlayers, playerId) };
+}
+
+/** Takes a placed number off the card and puts it back in the tray. */
+export function removeBingoCell(
+  state: BingoGameState,
+  playerId: string,
+  cellIndex: number
+): BingoGameState | null {
+  if (state.phase !== 'arrange') return null;
+  const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+  if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= BINGO_MAX_NUMBER) {
+    return null;
+  }
+
+  const cards = coupleCards(state.cards, playerOrder);
+  const card = [...cards[playerId]];
+  if (!isBingoCellFilled(card[cellIndex])) return null;
+
+  card[cellIndex] = BINGO_EMPTY;
+  cards[playerId] = card;
+  return { ...state, cards, readyPlayers: clearReady(state.readyPlayers, playerId) };
+}
+
+/** Swaps two cells (drag between cells, or move into an empty cell). */
+export function moveBingoCell(
+  state: BingoGameState,
+  playerId: string,
+  from: number,
+  to: number
+): BingoGameState | null {
+  if (state.phase !== 'arrange') return null;
+  if (from === to) return null;
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    to < 0 ||
+    from >= BINGO_MAX_NUMBER ||
+    to >= BINGO_MAX_NUMBER
+  ) {
+    return null;
+  }
   const playerOrder = state.playerOrder || [];
   if (!playerOrder.includes(playerId)) return null;
 
   const cards = coupleCards(state.cards, playerOrder);
   const card = [...cards[playerId]];
-  [card[a], card[b]] = [card[b], card[a]];
+  [card[from], card[to]] = [card[to], card[from]];
   cards[playerId] = card;
-
-  return {
-    ...state,
-    cards,
-    readyPlayers: { ...(state.readyPlayers || {}), [playerId]: false },
-  };
+  return { ...state, cards, readyPlayers: clearReady(state.readyPlayers, playerId) };
 }
 
 export function setBingoReady(
@@ -223,19 +361,51 @@ export function setBingoReady(
   ready: boolean
 ): BingoGameState | null {
   if (state.phase !== 'arrange') return null;
-  if (!(state.playerOrder || []).includes(playerId)) return null;
+  const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+  if (ready && !isBingoCardComplete(normalizeBingoCard(state.cards?.[playerId]))) {
+    return null;
+  }
   return {
     ...state,
     readyPlayers: { ...(state.readyPlayers || {}), [playerId]: ready },
   };
 }
 
+/** Bots fill their own unique card and mark ready in one step. */
+export function readyBotBingoPlayer(
+  state: BingoGameState,
+  playerId: string
+): BingoGameState | null {
+  if (state.phase !== 'arrange') return null;
+  const playerOrder = state.playerOrder || [];
+  if (!playerOrder.includes(playerId)) return null;
+
+  const cards = coupleCards(state.cards, playerOrder);
+  const rivals = playerOrder.filter((pid) => pid !== playerId).map((pid) => cards[pid]);
+  let next = createShuffledBingoCard();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (!rivals.some((rival) => isBingoCardComplete(rival) && sameCard(rival, next))) break;
+    next = createShuffledBingoCard();
+  }
+  cards[playerId] = next;
+
+  return {
+    ...state,
+    cards,
+    readyPlayers: { ...(state.readyPlayers || {}), [playerId]: true },
+  };
+}
 
 export function isBingoEveryoneReady(state: BingoGameState): boolean {
   const playerOrder = state.playerOrder || [];
   if (playerOrder.length === 0) return false;
   const readyPlayers = state.readyPlayers || {};
-  return playerOrder.every((pid) => readyPlayers[pid] === true);
+  return playerOrder.every(
+    (pid) =>
+      readyPlayers[pid] === true &&
+      isBingoCardComplete(normalizeBingoCard(state.cards?.[pid]))
+  );
 }
 
 export function startBingoCalling(state: BingoGameState): BingoGameState | null {

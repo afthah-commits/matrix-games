@@ -70,7 +70,6 @@ const KNOWN_ARRAY_FIELDS = [
   'rotationOrder',
   'lastSteps',
   'calledNumbers',
-  'cards',
   'flippedIndices',
   'matchedPairs',
   'deck',
@@ -246,12 +245,16 @@ export function normalizeGameState(gameId: string, rawState: unknown): unknown {
       gs.calledNumbers = ensureArray(gs.calledNumbers);
       gs.scores = ensureRecord(gs.scores);
       gs.readyPlayers = ensureRecord(gs.readyPlayers);
-      const rawCards = ensureRecord<unknown>(gs.cards);
+      const rawCards = ensureRecord<unknown>((rawState as Dict).cards);
       const cards: Record<string, number[]> = {};
       for (const [pid, card] of Object.entries(rawCards)) {
         const values = ensureArray<number>(card);
-        cards[pid] =
-          values.length === 25 ? values : Array.from({ length: 25 }, (_, i) => values[i] ?? 0);
+        // 0 marks an empty cell — the grid starts blank and fills up as the
+        // player places numbers 1..25 by drag or tap.
+        cards[pid] = Array.from({ length: 25 }, (_, i) => {
+          const v = values[i];
+          return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 25 ? v : 0;
+        });
       }
       gs.cards = cards;
       const rawLines = ensureRecord<unknown>(gs.linesByPlayer);
