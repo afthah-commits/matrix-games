@@ -28,7 +28,7 @@ import { useSound } from '../../context/SoundContext';
 import type { AvatarId } from '../../types/room';
 import { AVATAR_OPTIONS } from '../../utils/avatars';
 import { getUiText } from '../../utils/i18n';
-import { buildInviteUrl } from '../../utils/roomCode';
+import { buildInviteUrl, isLocalRoomCode } from '../../utils/roomCode';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { GameRulesModal } from '../hub/GameRulesModal';
 import { MiniChat } from './MiniChat';
@@ -217,9 +217,11 @@ export function RoomLobby() {
                 </span>
               )}
               <span className="text-xs font-semibold text-[#1E2433]/60">
-                {syncMode === 'firebase'
-                  ? 'Live Cloud Sync'
-                  : 'Local Multi-Tab Demo Mode'}
+                {isLocalRoomCode(room.code)
+                  ? 'ഓഫ്‌ലൈൻ ലോക്കൽ റൂം (Local Room)'
+                  : syncMode === 'firebase'
+                    ? 'Live Cloud Sync'
+                    : 'Local Multi-Tab Demo Mode'}
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -318,7 +320,12 @@ export function RoomLobby() {
           </div>
         </div>
 
-        {syncMode === 'local-broadcast' ? (
+        {isLocalRoomCode(room.code) ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-[#2E6F40]/35 bg-[#E8F3EB]/55 px-4 py-2.5 text-xs text-[#1E2433]/80">
+            <strong className="text-[#2E6F40]">ലോക്കൽ ബോട്ട് റൂം:</strong>{' '}
+            ഈ റൂം പൂർണ്ണമായും നിങ്ങളുടെ ഫോണിൽ ഇന്റർനെറ്റ് ഇല്ലാതെ പ്രവർത്തിക്കുന്നു.
+          </div>
+        ) : syncMode === 'local-broadcast' ? (
           <div className="mt-4 rounded-2xl border border-dashed border-[#1D4E89]/30 bg-[#E7F0FA]/55 px-4 py-2.5 text-xs text-[#1E2433]/80">
             <strong className="text-[#1D4E89]">Invite Friends to Matrix Games:</strong>{' '}
             Share code <strong>{room.code}</strong> or open the Invite Link in new browser tabs to test real multiplayer, or click{' '}

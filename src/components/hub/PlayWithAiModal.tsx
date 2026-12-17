@@ -1,5 +1,6 @@
-import { Bot, Globe, X } from 'lucide-react';
+import { Bot, Globe, WifiOff, X } from 'lucide-react';
 import { useState } from 'react';
+import { getGameById } from '../../config/gamesRegistry';
 import { useRoom } from '../../context/RoomContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSound } from '../../context/SoundContext';
@@ -14,18 +15,34 @@ interface PlayWithAiModalProps {
 }
 
 export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalProps) {
-  const { profile, updateProfile, createAiMatchRoom, createRoom } = useRoom();
+  const { profile, updateProfile, createAiMatchRoom, createRoom, isOnline } = useRoom();
   const { settings } = useSettings();
   const { sound } = useSound();
   const [starting, setStarting] = useState<'ai' | 'friends' | null>(null);
+  const [botSelection, setBotSelection] = useState<{
+    gameId: string;
+    count: number;
+  } | null>(null);
 
-  if (!game) return null;
+  const registryGame = game ? (getGameById(game.id) ?? game) : null;
+  if (!registryGame) return null;
+
+  const minBots = Math.max(1, registryGame.minPlayers - 1);
+  const maxBots = Math.max(minBots, registryGame.maxPlayers - 1);
+  const defaultBotCount =
+    maxBots <= 1 ? 1 : Math.max(minBots, Math.min(3, maxBots));
+
+  const rawSelected =
+    botSelection?.gameId === registryGame.id
+      ? botSelection.count
+      : defaultBotCount;
+  const effectiveBotCount = Math.min(maxBots, Math.max(minBots, rawSelected));
 
   const isMl = settings.language === 'ml';
-  const defaultBotCount =
-    game.maxPlayers <= 2
-      ? 1
-      : Math.max(game.minPlayers - 1, Math.min(3, game.maxPlayers - 1));
+  const botCountOptions = Array.from(
+    { length: maxBots - minBots + 1 },
+    (_, idx) => minBots + idx
+  );
 
   const handleSoloLaunch = async () => {
     if (starting) return;
@@ -37,9 +54,9 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
         ? profile
         : updateProfile('Player 1', profile.avatar || 'mundu');
       const code = await createAiMatchRoom(
-        game.id,
+        registryGame.id,
         {
-          botCount: defaultBotCount,
+          botCount: effectiveBotCount,
           difficulty: settings.botDifficulty,
           turnTimer: settings.defaultTurnTimer,
         },
@@ -52,7 +69,7 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
   };
 
   const handleFriendsLaunch = async () => {
-    if (starting) return;
+    if (starting || !isOnline) return;
     requestGameFullscreen();
     setStarting('friends');
     sound.playPop();
@@ -60,7 +77,7 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
       const updated = profile.name.trim()
         ? profile
         : updateProfile('Player 1', profile.avatar || 'mundu');
-      const code = await createRoom(game.id, updated, 'private');
+      const code = await createRoom(registryGame.id, updated, 'private');
       onLaunched(code);
     } finally {
       setStarting(null);
@@ -92,21 +109,70 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
         <div className="flex items-center gap-3 pr-8">
           <div
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-[#1E2433]/15 text-2xl"
-            style={{ backgroundColor: game.badgeBg }}
+            style={{ backgroundColor: registryGame.badgeBg }}
           >
-            {game.icon}
+            {registryGame.icon}
           </div>
           <div className="min-w-0">
             <h2 className="truncate font-display text-lg font-bold text-[#1E2433]">
-              {isMl ? game.malayalamTitle : game.title}
+              {isMl ? registryGame.malayalamTitle : registryGame.title}
             </h2>
             <p className="truncate text-xs font-semibold text-[#1E2433]/60">
-              {game.title} &bull; {game.minPlayers}–{game.maxPlayers}P
+              {registryGame.title} &bull; {registryGame.minPlayers}–{registryGame.maxPlayers}P
             </p>
           </div>
         </div>
 
-        <div className="mt-5 space-y-2.5">
+        {/* AI Bot Count Selector */}
+        <div
+          data-testid="ai-bot-count-selector"
+          className="mt-4 rounded-2xl border-2 border-[#1E2433]/12 bg-[#FAF7F0] p-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-display text-xs font-bold text-[#1E2433]">
+              🤖 AI എണ്ണം തിരഞ്ഞെടുക്കൂ
+            </span>
+            <span className="text-[11px] font-semibold text-[#1E2433]/60">
+              Select Number of Bots
+            </span>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {botCountOptions.map((count) => {
+              const active = effectiveBotCount === count;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  data-testid={`bot-count-${count}`}
+                  data-bot-count={count}
+                  aria-pressed={active}
+                  onClick={() => {
+                    sound.playPop();
+                    setBotSelection({ gameId: registryGame.id, count });
+                  }}
+                  className={`min-h-[38px] flex-1 basis-[calc(33.333%-4px)] rounded-xl border-2 px-2.5 py-1.5 font-display text-xs font-bold transition ${
+                    active
+                      ? 'border-[#1E2433] bg-[#FFF4CE] text-[#1E2433] shadow-[0_2px_0_#1E2433]'
+                      : 'border-[#1E2433]/15 bg-[#FFFDF8] text-[#1E2433]/75 hover:border-[#1E2433]/40'
+                  }`}
+                >
+                  {count} {count === 1 ? 'Bot' : 'Bots'}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-2 text-[11px] font-semibold text-[#2E6F40]">
+            {isMl
+              ? `ആകെ കളിക്കാർ: ${effectiveBotCount + 1} (നിങ്ങൾ + ${effectiveBotCount} AI)`
+              : `Total seats: ${effectiveBotCount + 1} (You + ${effectiveBotCount} ${
+                  effectiveBotCount === 1 ? 'Bot' : 'Bots'
+                })`}
+          </p>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
           <button
             type="button"
             disabled={starting !== null}
@@ -124,16 +190,26 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
 
           <button
             type="button"
-            disabled={starting !== null}
+            disabled={starting !== null || !isOnline}
             data-open-friends-room="true"
             onClick={() => void handleFriendsLaunch()}
-            className="btn-tactile flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#E7F0FA] px-4 font-display text-sm font-bold text-[#1D4E89] hover:bg-[#d8e7f8]"
+            className={`btn-tactile flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] px-4 font-display text-sm font-bold ${
+              isOnline
+                ? 'bg-[#E7F0FA] text-[#1D4E89] hover:bg-[#d8e7f8]'
+                : 'cursor-not-allowed bg-[#FAF7F0] text-[#1E2433]/45 opacity-70'
+            }`}
           >
-            <Globe className="h-4 w-4 shrink-0" />
+            {isOnline ? (
+              <Globe className="h-4 w-4 shrink-0" />
+            ) : (
+              <WifiOff className="h-4 w-4 shrink-0" />
+            )}
             <span>
               {starting === 'friends'
                 ? 'റൂം തയ്യാറാക്കുന്നു...'
-                : '👥 കൂട്ടുകാരോടൊപ്പം (Friends Room)'}
+                : isOnline
+                  ? '👥 കൂട്ടുകാരോടൊപ്പം (Friends Room)'
+                  : '👥 കൂട്ടുകാരോടൊപ്പം (ഓൺലൈൻ മാത്രം)'}
             </span>
           </button>
         </div>

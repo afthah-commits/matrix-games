@@ -2,6 +2,25 @@ const KERALA_PREFIXES = ['KRL', 'CHY', 'PKD', 'KCH', 'TVM', 'KZD', 'TCR', 'ALP',
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /**
+ * Returns true if the room code identifies a local in-memory offline room (`LOCAL-XXXX`).
+ */
+export function isLocalRoomCode(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return raw.trim().toUpperCase().startsWith('LOCAL-');
+}
+
+/**
+ * Generates a local offline room code (`LOCAL-XXXX`) for Solo vs Bots & offline play.
+ */
+export function generateLocalRoomCode(): string {
+  let suffix = '';
+  for (let i = 0; i < 4; i += 1) {
+    suffix += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  }
+  return `LOCAL-${suffix}`;
+}
+
+/**
  * Generates a memorable 5-character Kerala-themed room code (e.g. KRL88, CHY42).
  */
 export function generateRoomCode(): string {
@@ -21,7 +40,12 @@ export function generateRoomCode(): string {
 }
 
 export function normalizeRoomCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  const trimmed = raw.toUpperCase().trim();
+  if (trimmed.startsWith('LOCAL-')) {
+    const suffix = trimmed.slice(6).replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return `LOCAL-${suffix}`;
+  }
+  return trimmed.replace(/[^A-Z0-9]/g, '').slice(0, 5);
 }
 
 export function buildInviteUrl(roomCode: string): string {

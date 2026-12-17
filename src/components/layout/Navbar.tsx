@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Globe, Moon, Radio, Settings, Sun, Trophy, Volume2, VolumeX, Wifi } from 'lucide-react';
+import { ArrowLeft, Download, Globe, Moon, Radio, Settings, Sun, Trophy, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useRoom } from '../../context/RoomContext';
@@ -15,7 +15,7 @@ interface BeforeInstallPromptEvent extends Event {
 export function Navbar() {
   const { muted, toggleMute, sound } = useSound();
   const { settings, openSettings, toggleDarkMode } = useSettings();
-  const { room, syncMode } = useRoom();
+  const { room, syncMode, isOnline } = useRoom();
   const location = useLocation();
   const navigate = useNavigate();
   const isInRoomRoute = location.pathname.startsWith('/room/');
@@ -226,13 +226,20 @@ export function Navbar() {
 
           <div
             title={
-              syncMode === 'firebase'
-                ? 'Synced via Firebase Realtime Database'
-                : 'Auto Multi-Tab BroadcastChannel Mode (no API keys needed)'
+              !isOnline
+                ? 'Offline Mode — Solo vs Bots'
+                : syncMode === 'firebase'
+                  ? 'Synced via Firebase Realtime Database'
+                  : 'Auto Multi-Tab BroadcastChannel Mode (no API keys needed)'
             }
             className="hidden items-center gap-1.5 rounded-full border border-[#1E2433]/10 bg-[#FFFDF8] px-2.5 py-1 text-xs font-semibold text-[#1E2433]/75 lg:inline-flex"
           >
-            {syncMode === 'firebase' ? (
+            {!isOnline ? (
+              <>
+                <WifiOff className="h-3.5 w-3.5 text-[#D95D39]" />
+                <span>ഓഫ്‌ലൈൻ</span>
+              </>
+            ) : syncMode === 'firebase' ? (
               <>
                 <Wifi className="h-3.5 w-3.5 text-[#2E6F40]" />
                 <span>{ui.cloudSync}</span>
@@ -246,6 +253,15 @@ export function Navbar() {
           </div>
         </div>
       </div>
+
+      {!isOnline ? (
+        <div
+          data-testid="offline-mode-indicator"
+          className="border-t border-[#D95D39]/25 bg-[#FFF4CE] px-3 py-1 text-center text-[11px] font-bold text-[#9B4D10]"
+        >
+          📡 ഓഫ്‌ലൈൻ മോഡ് — ബോട്ടുകൾക്കൊപ്പം കളിക്കാം
+        </div>
+      ) : null}
 
       {showInstallTip ? (
         <div className="border-t border-[#2E6F40]/20 bg-[#E8F3EB] px-3 py-1.5 text-center text-[11px] font-bold text-[#2E6F40]">

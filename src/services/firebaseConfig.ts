@@ -1,5 +1,5 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getDatabase, type Database } from 'firebase/database';
+import { getDatabase, goOffline, goOnline, type Database } from 'firebase/database';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
@@ -10,6 +10,10 @@ const firebaseConfig = {
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
   appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
 };
+
+export function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 export function isFirebaseConfigured(): boolean {
   if (import.meta.env.MODE === 'test') {
@@ -24,9 +28,21 @@ export function isFirebaseConfigured(): boolean {
 
 let cachedApp: FirebaseApp | null = null;
 let cachedDb: Database | null = null;
+let listenersBound = false;
+
+function bindNetworkListeners() {
+  if (listenersBound || typeof window === 'undefined') return;
+  listenersBound = true;
+  window.addEventListener('offline', () => {
+    if (cachedDb) goOffline(cachedDb);
+  });
+  window.addEventListener('online', () => {
+    if (cachedDb) goOnline(cachedDb);
+  });
+}
 
 export function getFirebaseDatabase(): Database | null {
-  if (!isFirebaseConfigured()) {
+  if (!isFirebaseConfigured() || isBrowserOffline()) {
     return null;
   }
 
@@ -36,6 +52,7 @@ export function getFirebaseDatabase(): Database | null {
 
   if (!cachedDb) {
     cachedDb = getDatabase(cachedApp);
+    bindNetworkListeners();
   }
 
   return cachedDb;

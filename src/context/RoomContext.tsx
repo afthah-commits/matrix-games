@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createQuickMatchGameState } from '../config/quickMatchRegistry';
+import { isBrowserOffline } from '../services/firebaseConfig';
 import { syncEngine } from '../services/syncEngine';
 import { useSettings, type BotDifficulty, type DefaultTurnTimerPref } from './SettingsContext';
 import type {
@@ -23,7 +24,12 @@ import type {
 } from '../types/room';
 import { AVATAR_OPTIONS } from '../utils/avatars';
 import { pickRandomBotCharacters } from '../utils/botNames';
-import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
+import {
+  generateLocalRoomCode,
+  generateRoomCode,
+  isLocalRoomCode,
+  normalizeRoomCode,
+} from '../utils/roomCode';
 import { awardMatrixCoins, recordRecentlyPlayed } from '../services/communityService';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
@@ -81,6 +87,7 @@ interface RoomContextValue {
   playersList: Player[];
   currentPlayer: Player | null;
   isHost: boolean;
+  isOnline: boolean;
   syncMode: SyncBackendMode;
   error: string | null;
   clearError: () => void;
@@ -129,8 +136,21 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const [activeCode, setActiveCode] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() => !isBrowserOffline());
   const roomUnsubRef = useRef<(() => void) | null>(null);
-  const syncMode = syncEngine.getMode();
+  const syncMode: SyncBackendMode = !isOnline ? 'local-broadcast' : syncEngine.getMode();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const updateProfile = useCallback((name: string, avatar: AvatarId): PlayerProfile => {
     const trimmed = name.trim().slice(0, 18) || 'Guest';
@@ -221,11 +241,12 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       const activeProfile = overrideProfile ?? profile;
       const cleanName = activeProfile.name.trim() || 'Player 1';
 
-      let code = generateRoomCode();
+      const offline = isBrowserOffline();
+      let code = offline ? generateLocalRoomCode() : generateRoomCode();
       for (let i = 0; i < 4; i += 1) {
         const existing = await syncEngine.getRoom(code);
         if (!existing) break;
-        code = generateRoomCode();
+        code = offline ? generateLocalRoomCode() : generateRoomCode();
       }
 
       const now = Date.now();
@@ -291,11 +312,11 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       const activeProfile = overrideProfile ?? profile;
       const cleanName = activeProfile.name.trim() || 'Player 1';
 
-      let code = generateRoomCode();
+      let code = generateLocalRoomCode();
       for (let i = 0; i < 4; i += 1) {
         const existing = await syncEngine.getRoom(code);
         if (!existing) break;
-        code = generateRoomCode();
+        code = generateLocalRoomCode();
       }
 
       const now = Date.now();
@@ -582,6 +603,9 @@ export function RoomProvider({ children }: { children: ReactNode }) {
           chat: chat.slice(-40),
         };
       });
+      if (isLocalRoomCode(code)) {
+        await syncEngine.deleteRoom(code);
+      }
     } catch {
       // Room state already cleared locally; ignore transient network failure
     }
@@ -863,6 +887,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     playersList,
     currentPlayer,
     isHost,
+    isOnline,
     syncMode,
     error,
     clearError,

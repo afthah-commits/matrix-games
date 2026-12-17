@@ -1,6 +1,8 @@
 import { get, onValue, ref, remove, runTransaction, set } from 'firebase/database';
 import type { PublicRoomSummary, RoomState, SyncBackendMode } from '../types/room';
-import { getFirebaseDatabase, isFirebaseConfigured } from './firebaseConfig';
+import { isLocalRoomCode } from '../utils/roomCode';
+import { getFirebaseDatabase, isBrowserOffline, isFirebaseConfigured } from './firebaseConfig';
+import { localRoomStore } from './localRoomStore';
 import { normalizeRoomState } from './roomNormalizer';
 
 const ROOM_KEY_PREFIX = 'matrixgames_room_';
@@ -77,6 +79,7 @@ class SyncEngine {
   }
 
   public getMode(): SyncBackendMode {
+    if (isBrowserOffline()) return 'local-broadcast';
     return isFirebaseConfigured() ? 'firebase' : 'local-broadcast';
   }
 
@@ -382,6 +385,9 @@ class SyncEngine {
   }
 
   public async getRoom(code: string): Promise<RoomState | null> {
+    if (isLocalRoomCode(code)) {
+      return localRoomStore.getRoom(code);
+    }
     const db = getFirebaseDatabase();
     if (db) {
       const snap = await get(ref(db, `rooms/${code}`));
@@ -392,6 +398,10 @@ class SyncEngine {
 
   public async createRoom(room: RoomState): Promise<void> {
     const normalized = stripUndefined(normalizeRoomState(room) ?? room);
+    if (isLocalRoomCode(normalized.code)) {
+      localRoomStore.createRoom(normalized);
+      return;
+    }
     const db = getFirebaseDatabase();
     if (db) {
       await set(ref(db, `rooms/${normalized.code}`), normalized);
@@ -401,10 +411,19 @@ class SyncEngine {
     this.writeLocalRoom(normalized.code, normalized);
   }
 
+  public async deleteRoom(code: string): Promise<void> {
+    if (isLocalRoomCode(code)) {
+      localRoomStore.deleteRoom(code);
+    }
+  }
+
   public async mutateRoom<TGame = unknown>(
     code: string,
     mutator: (current: RoomState<TGame>) => RoomState<TGame> | null
   ): Promise<RoomState<TGame> | null> {
+    if (isLocalRoomCode(code)) {
+      return localRoomStore.mutateRoom<TGame>(code, mutator);
+    }
     const db = getFirebaseDatabase();
     if (db) {
       let resultRoom: RoomState<TGame> | null = null;
@@ -427,7 +446,7 @@ class SyncEngine {
     const current = this.readLocalRoom(code) as RoomState<TGame> | null;
     if (!current) return null;
     const nextRaw = mutator(current);
-    if (!nextRaw) return current;
+    if (!nextRaw) return null;
     const next = normalizeRoomState(nextRaw) ?? nextRaw;
     next.updatedAt = Date.now();
     this.writeLocalRoom(code, next);
@@ -438,6 +457,9 @@ class SyncEngine {
     code: string,
     callback: (room: RoomState | null) => void
   ): () => void {
+    if (isLocalRoomCode(code)) {
+      return localRoomStore.subscribeRoom(code, callback);
+    }
     const db = getFirebaseDatabase();
     if (db) {
       const roomRef = ref(db, `rooms/${code}`);
