@@ -451,7 +451,7 @@ export async function trackVisitorGameActivity(
 
 /**
  * Starts privacy-friendly visitor engagement tracking:
- * - Waits until user stays visible >= 3s OR enters a name/starts a game before writing `/visitors/${uid}`
+ * - Waits until user stays visible >= 10s OR enters a name/starts a game before writing `/visitors/${uid}`
  * - Increments `visitCount` once per browser session (`sessionStorage`)
  * - Tracks `isOnline` via RTDB `onDisconnect`
  * - Increments `totalTimeSeconds` strictly while `document.visibilityState === 'visible'`
@@ -595,7 +595,7 @@ export function startVisitorEngagementTracking(): () => void {
     minStayTimer = window.setTimeout(() => {
       minStayTimer = null;
       void commitSession();
-    }, 3000);
+    }, 10_000);
   };
 
   scheduleMinStayCommit();

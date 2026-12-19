@@ -401,7 +401,7 @@ export function AdminPage() {
 
       {tab === 'visitors' ? (() => {
         const isBounceEntry = (v: VisitorRecord) =>
-          v.name === 'Player' && v.totalTimeSeconds === 0;
+          v.name === 'Player' && v.totalTimeSeconds < 10;
         const visibleVisitors = hideEmptyVisitors
           ? visitors.filter((v) => !isBounceEntry(v))
           : visitors;
@@ -436,7 +436,7 @@ export function AdminPage() {
                 }`}
               >
                 <Filter className="h-3 w-3" />
-                <span>Hide 0s / unnamed</span>
+                <span>Hide &lt;10s / unnamed</span>
                 {hiddenCount > 0 ? (
                   <span className="rounded-full bg-white px-1.5 text-[10px] font-extrabold text-[#1D4E89]">
                     {hiddenCount} hidden
@@ -448,7 +448,7 @@ export function AdminPage() {
             {visibleVisitors.length === 0 ? (
               <p className="text-xs text-[#1E2433]/60">
                 {hiddenCount > 0
-                  ? `No active/named visitors (${hiddenCount} 0s/unnamed entries hidden).`
+                  ? `No active/named visitors (${hiddenCount} <10s/unnamed entries hidden).`
                   : 'No visitors logged yet.'}
               </p>
             ) : (
