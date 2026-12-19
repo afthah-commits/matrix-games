@@ -258,6 +258,9 @@
             ".validate": "$gameId.length >= 1 && $gameId.length <= 50 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
           }
         },
+        "device": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
         "$other": {
           ".validate": false
         }

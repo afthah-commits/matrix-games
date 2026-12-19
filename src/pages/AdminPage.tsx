@@ -1,4 +1,17 @@
-import { Bug, CheckCircle2, Clock, Lock, Megaphone, ShieldAlert, Trash2, Users } from 'lucide-react';
+import {
+  Bug,
+  CheckCircle2,
+  Clock,
+  Filter,
+  Gamepad2,
+  Lock,
+  Megaphone,
+  MonitorSmartphone,
+  ShieldAlert,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AvatarBadge } from '../components/common/AvatarBadge';
 import { getGameById } from '../config/gamesRegistry';
@@ -66,6 +79,21 @@ function formatPlayDuration(totalSeconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
+function formatDetailedDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds || 0));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) return `${hours}h ${mins}m ${secs}s`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function shortenUid(uid: string): string {
+  if (uid.length <= 14) return uid;
+  return `${uid.slice(0, 6)}…${uid.slice(-4)}`;
+}
+
 function resolveFavoriteOrCurrentGame(v: VisitorRecord): {
   label: string;
   isPlayingNow: boolean;
@@ -104,6 +132,8 @@ export function AdminPage() {
   const [tab, setTab] = useState<'visitors' | 'bugs' | 'notice'>('visitors');
 
   const [visitors, setVisitors] = useState<VisitorRecord[]>([]);
+  const [hideEmptyVisitors, setHideEmptyVisitors] = useState<boolean>(true);
+  const [selectedVisitorId, setSelectedVisitorId] = useState<string | null>(null);
   const [bugs, setBugs] = useState<BugReportRecord[]>([]);
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [newVisitorIds, setNewVisitorIds] = useState<Set<string>>(new Set());
@@ -369,80 +399,271 @@ export function AdminPage() {
         </button>
       </div>
 
-      {tab === 'visitors' ? (
-        <section className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-[#1E2433]">
-              Unique Players: {visitors.length}
-            </h2>
-            <span className="rounded-full bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]">
-              {visitors.filter((v) => v.isOnline).length} Active Now
-            </span>
-          </div>
-          {visitors.length === 0 ? (
-            <p className="text-xs text-[#1E2433]/60">No visitors logged yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {visitors.map((v) => {
-                const gameInfo = resolveFavoriteOrCurrentGame(v);
-                return (
-                  <div
-                    key={v.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <AvatarBadge avatar={v.avatar} size="sm" />
+      {tab === 'visitors' ? (() => {
+        const isBounceEntry = (v: VisitorRecord) =>
+          v.name === 'Player' && v.totalTimeSeconds === 0;
+        const visibleVisitors = hideEmptyVisitors
+          ? visitors.filter((v) => !isBounceEntry(v))
+          : visitors;
+        const hiddenCount = visitors.length - visibleVisitors.length;
+        const selectedVisitor = selectedVisitorId
+          ? visitors.find((v) => v.id === selectedVisitorId) ?? null
+          : null;
+
+        return (
+          <section className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-base font-bold text-[#1E2433]">
+                  Unique Players: {visibleVisitors.length}
+                </h2>
+                <span className="rounded-full bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]">
+                  {visitors.filter((v) => v.isOnline).length} Active Now
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="admin-filter-empty-btn"
+                onClick={() => {
+                  sound.playPop();
+                  setHideEmptyVisitors((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                  hideEmptyVisitors
+                    ? 'border-[#1D4E89] bg-[#E7F0FA] text-[#1D4E89]'
+                    : 'border-[#1E2433]/20 bg-[#FAF7F0] text-[#1E2433]/75'
+                }`}
+              >
+                <Filter className="h-3 w-3" />
+                <span>Hide 0s / unnamed</span>
+                {hiddenCount > 0 ? (
+                  <span className="rounded-full bg-white px-1.5 text-[10px] font-extrabold text-[#1D4E89]">
+                    {hiddenCount} hidden
+                  </span>
+                ) : null}
+              </button>
+            </div>
+
+            {visibleVisitors.length === 0 ? (
+              <p className="text-xs text-[#1E2433]/60">
+                {hiddenCount > 0
+                  ? `No active/named visitors (${hiddenCount} 0s/unnamed entries hidden).`
+                  : 'No visitors logged yet.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {visibleVisitors.map((v) => {
+                  const gameInfo = resolveFavoriteOrCurrentGame(v);
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      data-testid={`visitor-row-${v.id}`}
+                      onClick={() => {
+                        sound.playPop();
+                        setSelectedVisitorId(v.id);
+                      }}
+                      className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 py-2.5 text-left transition hover:border-[#1D4E89] hover:bg-[#FFFDF8]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <AvatarBadge avatar={v.avatar} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate font-display text-sm font-bold text-[#1E2433]">
+                              {v.name}
+                            </p>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                v.isOnline
+                                  ? 'bg-[#E8F3EB] text-[#2E6F40]'
+                                  : 'bg-[#1E2433]/10 text-[#1E2433]/60'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  v.isOnline ? 'bg-[#2E6F40]' : 'bg-[#1E2433]/40'
+                                }`}
+                              />
+                              {v.isOnline ? 'Online' : 'Offline'}
+                            </span>
+                            {newVisitorIds.has(v.id) ? (
+                              <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
+                                NEW
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-medium text-[#1E2433]/70">
+                            {gameInfo.isPlayingNow ? 'Playing: ' : 'Fav Game: '}
+                            <span className="font-bold text-[#1E2433]">{gameInfo.label}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                        <span className="rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#1E2433]">
+                          {v.visitCount} visit{v.visitCount === 1 ? '' : 's'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#2E6F40]">
+                          <Clock className="h-3 w-3" />
+                          {formatPlayDuration(v.totalTimeSeconds)}
+                        </span>
+                        <span className="text-[#1D4E89]">
+                          Last: {new Date(v.lastSeen).toLocaleString()}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedVisitor ? (
+              <div
+                data-testid="visitor-detail-modal"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E2433]/55 p-4 backdrop-blur-xs"
+                onClick={() => setSelectedVisitorId(null)}
+              >
+                <div
+                  className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-5 shadow-[0_8px_0_#1E2433]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-dashed border-[#1E2433]/15 pb-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <AvatarBadge avatar={selectedVisitor.avatar} size="md" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-display text-sm font-bold text-[#1E2433]">
-                            {v.name}
-                          </p>
+                          <h3 className="truncate font-display text-lg font-bold text-[#1E2433]">
+                            {selectedVisitor.name}
+                          </h3>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                              v.isOnline
+                              selectedVisitor.isOnline
                                 ? 'bg-[#E8F3EB] text-[#2E6F40]'
                                 : 'bg-[#1E2433]/10 text-[#1E2433]/60'
                             }`}
                           >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                v.isOnline ? 'bg-[#2E6F40]' : 'bg-[#1E2433]/40'
-                              }`}
-                            />
-                            {v.isOnline ? 'Online' : 'Offline'}
+                            {selectedVisitor.isOnline ? 'Online' : 'Offline'}
                           </span>
-                          {newVisitorIds.has(v.id) ? (
-                            <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
-                              NEW
-                            </span>
-                          ) : null}
                         </div>
-                        <p className="mt-0.5 text-[11px] font-medium text-[#1E2433]/70">
-                          {gameInfo.isPlayingNow ? 'Playing: ' : 'Fav Game: '}
-                          <span className="font-bold text-[#1E2433]">{gameInfo.label}</span>
+                        <p
+                          title={selectedVisitor.id}
+                          className="font-mono text-[11px] font-semibold text-[#1E2433]/55"
+                        >
+                          UID: {shortenUid(selectedVisitor.id)}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                      <span className="rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#1E2433]">
-                        {v.visitCount} visit{v.visitCount === 1 ? '' : 's'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#2E6F40]">
-                        <Clock className="h-3 w-3" />
-                        {formatPlayDuration(v.totalTimeSeconds)}
-                      </span>
-                      <span className="text-[#1D4E89]">
-                        Last: {new Date(v.lastSeen).toLocaleString()}
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedVisitorId(null)}
+                      aria-label="Close player details"
+                      className="rounded-xl border border-[#1E2433]/15 bg-[#FAF7F0] p-1.5 text-[#1E2433]/70 hover:text-[#1E2433]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/55">
+                        Total Visits
+                      </p>
+                      <p className="mt-0.5 font-display text-base font-bold text-[#1E2433]">
+                        {selectedVisitor.visitCount}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/55">
+                        Total Time Played
+                      </p>
+                      <p className="mt-0.5 font-display text-base font-bold text-[#2E6F40]">
+                        {formatDetailedDuration(selectedVisitor.totalTimeSeconds)}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/55">
+                        First Seen
+                      </p>
+                      <p className="mt-0.5 font-semibold text-[#1E2433]">
+                        {new Date(selectedVisitor.firstSeen).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/55">
+                        Last Seen
+                      </p>
+                      <p className="mt-0.5 font-semibold text-[#1D4E89]">
+                        {new Date(selectedVisitor.lastSeen).toLocaleString()}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      ) : null}
+
+                  <div className="mt-3 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] px-3 py-2.5">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#1E2433]/70">
+                        <MonitorSmartphone className="h-3.5 w-3.5 text-[#1D4E89]" />
+                        Device Info
+                      </span>
+                      <span className="font-bold text-[#1E2433]">
+                        {selectedVisitor.device || 'Unknown'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] px-3 py-2.5">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#1E2433]/70">
+                        <Gamepad2 className="h-3.5 w-3.5 text-[#2E6F40]" />
+                        Current Game
+                      </span>
+                      <span className="font-bold text-[#1E2433]">
+                        {selectedVisitor.isOnline && selectedVisitor.currentGame
+                          ? (() => {
+                              const g = getGameById(selectedVisitor.currentGame);
+                              return g ? `${g.icon} ${g.title}` : selectedVisitor.currentGame;
+                            })()
+                          : 'Idle / In Hub'}
+                      </span>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E2433]/60">
+                        Games Played Breakdown
+                      </p>
+                      {Object.keys(selectedVisitor.gamesPlayed || {}).length === 0 ? (
+                        <p className="mt-1.5 text-[11px] font-medium text-[#1E2433]/55">
+                          No completed/started games recorded yet.
+                        </p>
+                      ) : (
+                        <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                          {Object.entries(selectedVisitor.gamesPlayed)
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([gameId, count]) => {
+                              const game = getGameById(gameId);
+                              return (
+                                <div
+                                  key={gameId}
+                                  className="flex items-center justify-between rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1.5"
+                                >
+                                  <span className="truncate font-semibold text-[#1E2433]">
+                                    {game ? `${game.icon} ${game.title}` : gameId}
+                                  </span>
+                                  <span className="shrink-0 rounded-full bg-[#E8F3EB] px-2 py-0.5 text-[10px] font-extrabold text-[#2E6F40]">
+                                    {count} play{count === 1 ? '' : 's'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        );
+      })() : null}
 
       {tab === 'bugs' ? (
         <section className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 space-y-2.5">

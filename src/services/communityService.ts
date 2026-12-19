@@ -52,6 +52,7 @@ export interface VisitorRecord {
   isOnline: boolean;
   currentGame: string | null;
   gamesPlayed: Record<string, number>;
+  device?: string;
 }
 
 export interface BugReportRecord {
@@ -94,6 +95,30 @@ function writeLocalJson(key: string, value: unknown) {
   } catch {
     // Ignore quota issues
   }
+}
+
+function getCoarseDeviceSummary(): string {
+  if (typeof navigator === 'undefined') return 'Unknown';
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const formFactor = isMobile ? 'Mobile' : 'Desktop';
+
+  let os = 'Other';
+  if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/CrOS/i.test(ua)) os = 'ChromeOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+
+  return `${formFactor} • ${os} • ${browser}`.slice(0, 64);
 }
 
 function getOrCreateLocalVisitorId(): string {
@@ -168,6 +193,10 @@ function normalizeVisitorRecord(id: string, raw: unknown): VisitorRecord {
     isOnline: Boolean(rec.isOnline),
     currentGame: typeof rec.currentGame === 'string' && rec.currentGame ? rec.currentGame : null,
     gamesPlayed: normalizeGamesPlayed(rec.gamesPlayed),
+    device:
+      typeof rec.device === 'string' && rec.device.trim()
+        ? sanitizeInputLive(rec.device, 64).trim()
+        : undefined,
   };
 }
 
@@ -250,9 +279,16 @@ function buildUpdatedVisitorPayload(
     isOnline: options.isOnline ?? existing?.isOnline ?? true,
     currentGame: nextCurrentGame,
     gamesPlayed,
+    device: getCoarseDeviceSummary(),
   };
 
   return payload;
+}
+
+function notifyVisitorEngaged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('matrix:visitor-engaged'));
+  }
 }
 
 /**
@@ -265,6 +301,10 @@ export async function syncVisitorIdentity(
 ): Promise<void> {
   const cleanName = name ? sanitizePlayerName(name, 'Player') : undefined;
   const now = Date.now();
+  const countVisitIfNew = Boolean(cleanName) && shouldCountNewSession();
+  if (cleanName) {
+    notifyVisitorEngaged();
+  }
 
   const db = getFirebaseDatabase();
   if (db) {
@@ -278,6 +318,7 @@ export async function syncVisitorIdentity(
             now,
             name: cleanName,
             avatar,
+            incrementVisit: countVisitIfNew,
             isOnline: true,
           });
           if (!cleanName && !readSavedPlayerIdentity().name && next.name !== 'Player') {
@@ -294,6 +335,7 @@ export async function syncVisitorIdentity(
               totalTimeSeconds: next.totalTimeSeconds,
               isOnline: next.isOnline,
               gamesPlayed: next.gamesPlayed,
+              device: next.device,
             };
           }
           return next;
@@ -317,6 +359,7 @@ export async function syncVisitorIdentity(
     now,
     name: cleanName,
     avatar,
+    incrementVisit: countVisitIfNew,
     isOnline: true,
   });
   writeLocalJson(LOCAL_VISITORS_KEY, map);
@@ -335,6 +378,17 @@ export async function trackVisitorGameActivity(
   incrementPlayCount = false
 ): Promise<void> {
   const cleanGameId = gameId ? sanitizeInputLive(gameId, 50).trim() || null : null;
+  if (!cleanGameId && !incrementPlayCount) {
+    // Do not write a brand-new visitor record on idle hub navigation before engagement gate
+    const hasSavedName = Boolean(readSavedPlayerIdentity().name);
+    if (!hasSavedName) {
+      return;
+    }
+  }
+  const countVisitIfNew = Boolean(cleanGameId) && shouldCountNewSession();
+  if (cleanGameId) {
+    notifyVisitorEngaged();
+  }
   const now = Date.now();
 
   const db = getFirebaseDatabase();
@@ -346,6 +400,7 @@ export async function trackVisitorGameActivity(
         await runTransaction(visitorRef, (curr) => {
           const next = buildUpdatedVisitorPayload(curr, {
             now,
+            incrementVisit: countVisitIfNew,
             isOnline: true,
             currentGame: cleanGameId,
             incrementGameId: incrementPlayCount ? cleanGameId : null,
@@ -360,6 +415,7 @@ export async function trackVisitorGameActivity(
               totalTimeSeconds: next.totalTimeSeconds,
               isOnline: next.isOnline,
               gamesPlayed: next.gamesPlayed,
+              device: next.device,
             };
           }
           return next;
@@ -375,6 +431,7 @@ export async function trackVisitorGameActivity(
   const map = readLocalVisitorsMap();
   map[localId] = buildUpdatedVisitorPayload(map[localId], {
     now,
+    incrementVisit: countVisitIfNew,
     isOnline: true,
     currentGame: cleanGameId,
     incrementGameId: incrementPlayCount ? cleanGameId : null,
@@ -385,7 +442,7 @@ export async function trackVisitorGameActivity(
 
 /**
  * Starts privacy-friendly visitor engagement tracking:
- * - Keys visitor profile at `/visitors/${uid}`
+ * - Waits until user stays visible >= 3s OR enters a name/starts a game before writing `/visitors/${uid}`
  * - Increments `visitCount` once per browser session (`sessionStorage`)
  * - Tracks `isOnline` via RTDB `onDisconnect`
  * - Increments `totalTimeSeconds` strictly while `document.visibilityState === 'visible'`
@@ -396,12 +453,12 @@ export function startVisitorEngagementTracking(): () => void {
   }
 
   let active = true;
+  let sessionCommitted = false;
+  let minStayTimer: number | null = null;
   let visibleStartMs: number | null =
     document.visibilityState === 'visible' ? Date.now() : null;
   let connUnsub: (() => void) | null = null;
   let activeUid: string | null = null;
-
-  const incrementVisit = shouldCountNewSession();
 
   const consumeVisibleSeconds = (): number => {
     if (visibleStartMs === null) return 0;
@@ -413,8 +470,11 @@ export function startVisitorEngagementTracking(): () => void {
   };
 
   const flushToStore = async (options?: { goingOffline?: boolean; isInitial?: boolean }) => {
+    if (!sessionCommitted && !options?.isInitial) {
+      return;
+    }
     const deltaSeconds = consumeVisibleSeconds();
-    const shouldCountVisit = Boolean(options?.isInitial && incrementVisit);
+    const shouldCountVisit = Boolean(options?.isInitial && shouldCountNewSession());
     if (!options?.isInitial && !options?.goingOffline && deltaSeconds <= 0) {
       return;
     }
@@ -449,6 +509,7 @@ export function startVisitorEngagementTracking(): () => void {
                 totalTimeSeconds: next.totalTimeSeconds,
                 isOnline: next.isOnline,
                 gamesPlayed: next.gamesPlayed,
+                device: next.device,
               };
             }
             return next;
@@ -479,7 +540,14 @@ export function startVisitorEngagementTracking(): () => void {
     notifyCommunity('visitors');
   };
 
-  const initFirebaseSession = async () => {
+  const commitSession = async () => {
+    if (!active || sessionCommitted) return;
+    sessionCommitted = true;
+    if (minStayTimer !== null) {
+      window.clearTimeout(minStayTimer);
+      minStayTimer = null;
+    }
+
     await flushToStore({ isInitial: true });
     if (!active) return;
 
@@ -512,40 +580,74 @@ export function startVisitorEngagementTracking(): () => void {
     );
   };
 
-  void initFirebaseSession();
+  const scheduleMinStayCommit = () => {
+    if (sessionCommitted || minStayTimer !== null) return;
+    if (document.visibilityState !== 'visible') return;
+    minStayTimer = window.setTimeout(() => {
+      minStayTimer = null;
+      void commitSession();
+    }, 3000);
+  };
+
+  scheduleMinStayCommit();
+
+  const onVisitorEngaged = () => {
+    void commitSession();
+  };
 
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') {
       visibleStartMs = Date.now();
+      scheduleMinStayCommit();
     } else {
-      void flushToStore();
+      if (minStayTimer !== null) {
+        window.clearTimeout(minStayTimer);
+        minStayTimer = null;
+      }
+      if (sessionCommitted) {
+        void flushToStore();
+      }
       visibleStartMs = null;
     }
   };
 
   const onPageHide = () => {
-    void flushToStore({ goingOffline: true });
+    if (minStayTimer !== null) {
+      window.clearTimeout(minStayTimer);
+      minStayTimer = null;
+    }
+    if (sessionCommitted) {
+      void flushToStore({ goingOffline: true });
+    }
     visibleStartMs = null;
   };
 
   const intervalId = window.setInterval(() => {
-    if (document.visibilityState === 'visible') {
+    if (sessionCommitted && document.visibilityState === 'visible') {
       void flushToStore();
     }
   }, TIME_FLUSH_INTERVAL_MS);
 
+  window.addEventListener('matrix:visitor-engaged', onVisitorEngaged);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('beforeunload', onPageHide);
 
   return () => {
     active = false;
+    if (minStayTimer !== null) {
+      window.clearTimeout(minStayTimer);
+      minStayTimer = null;
+    }
     window.clearInterval(intervalId);
+    window.removeEventListener('matrix:visitor-engaged', onVisitorEngaged);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('beforeunload', onPageHide);
     connUnsub?.();
-    void flushToStore({ goingOffline: true });
+    if (sessionCommitted) {
+      void flushToStore({ goingOffline: true });
+    }
   };
 }
 
