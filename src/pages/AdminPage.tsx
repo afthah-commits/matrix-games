@@ -1,4 +1,4 @@
-import { Bug, CheckCircle2, Clock, Lock, Megaphone, Trash2, Users } from 'lucide-react';
+import { Bug, CheckCircle2, Clock, Lock, Megaphone, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AvatarBadge } from '../components/common/AvatarBadge';
 import { getGameById } from '../config/gamesRegistry';
@@ -15,7 +15,44 @@ import {
   type VisitorRecord,
 } from '../services/communityService';
 
-const EXPECTED_PIN = import.meta.env.VITE_ADMIN_PIN || '2122';
+const CONFIGURED_PIN = (import.meta.env.VITE_ADMIN_PIN as string | undefined)?.trim() || '';
+const EXPECTED_PIN = CONFIGURED_PIN || (import.meta.env.PROD ? '' : '2122');
+
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 30_000;
+const ATTEMPTS_KEY = 'matrix_admin_attempts_v1';
+const LOCK_UNTIL_KEY = 'matrix_admin_lock_until_v1';
+
+function readStoredNumber(key: string): number {
+  try {
+    const raw = sessionStorage.getItem(key);
+    const num = raw ? Number(raw) : 0;
+    return Number.isFinite(num) && num > 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredNumber(key: string, value: number) {
+  try {
+    if (value <= 0) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, String(value));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+function verifyPasscode(input: string, expected: string): boolean {
+  if (!expected) return false;
+  const maxLen = Math.max(input.length, expected.length);
+  let diff = input.length ^ expected.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const a = i < input.length ? input.charCodeAt(i) : 0;
+    const b = i < expected.length ? expected.charCodeAt(i) : 0;
+    diff |= a ^ b;
+  }
+  return diff === 0;
+}
 
 function formatPlayDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
@@ -60,6 +97,10 @@ export function AdminPage() {
   const [pin, setPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [pinError, setPinError] = useState('');
+  const [lockoutSec, setLockoutSec] = useState<number>(() => {
+    const rem = readStoredNumber(LOCK_UNTIL_KEY) - Date.now();
+    return rem > 0 ? Math.ceil(rem / 1000) : 0;
+  });
   const [tab, setTab] = useState<'visitors' | 'bugs' | 'notice'>('visitors');
 
   const [visitors, setVisitors] = useState<VisitorRecord[]>([]);
@@ -75,6 +116,21 @@ export function AdminPage() {
   const seenVisitorsRef = useRef<Set<string>>(new Set());
   const initBugsRef = useRef(false);
   const seenBugsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (lockoutSec <= 0) return;
+    const timer = window.setInterval(() => {
+      const rem = readStoredNumber(LOCK_UNTIL_KEY) - Date.now();
+      if (rem <= 0) {
+        writeStoredNumber(LOCK_UNTIL_KEY, 0);
+        writeStoredNumber(ATTEMPTS_KEY, 0);
+        setLockoutSec(0);
+      } else {
+        setLockoutSec(Math.ceil(rem / 1000));
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [lockoutSec]);
 
   useEffect(() => {
     if (!unlocked) return;
@@ -136,13 +192,46 @@ export function AdminPage() {
 
   const handleUnlock = (e: FormEvent) => {
     e.preventDefault();
-    if (pin.trim() === EXPECTED_PIN) {
+    if (!EXPECTED_PIN) {
+      sound.playEliminate();
+      setPinError('Admin passcode not configured. Set VITE_ADMIN_PIN in your environment.');
+      return;
+    }
+
+    const remainingLockMs = readStoredNumber(LOCK_UNTIL_KEY) - Date.now();
+    if (remainingLockMs > 0) {
+      const waitSec = Math.ceil(remainingLockMs / 1000);
+      setLockoutSec(waitSec);
+      setPinError(`Too many attempts. Wait ${waitSec}s before trying again.`);
+      return;
+    }
+
+    if (verifyPasscode(pin.trim(), EXPECTED_PIN)) {
       sound.playCatchSuccess();
+      writeStoredNumber(ATTEMPTS_KEY, 0);
+      writeStoredNumber(LOCK_UNTIL_KEY, 0);
       setUnlocked(true);
+      setPin('');
       setPinError('');
     } else {
       sound.playEliminate();
-      setPinError('Incorrect PIN');
+      const nextAttempts = readStoredNumber(ATTEMPTS_KEY) + 1;
+      setPin('');
+      if (nextAttempts >= MAX_PIN_ATTEMPTS) {
+        const until = Date.now() + PIN_LOCKOUT_MS;
+        writeStoredNumber(LOCK_UNTIL_KEY, until);
+        writeStoredNumber(ATTEMPTS_KEY, 0);
+        const sec = Math.ceil(PIN_LOCKOUT_MS / 1000);
+        setLockoutSec(sec);
+        setPinError(`Too many failed attempts. Locked for ${sec}s.`);
+      } else {
+        writeStoredNumber(ATTEMPTS_KEY, nextAttempts);
+        setPinError(
+          `Incorrect passcode (${MAX_PIN_ATTEMPTS - nextAttempts} attempt${
+            MAX_PIN_ATTEMPTS - nextAttempts === 1 ? '' : 's'
+          } left)`
+        );
+      }
     }
   };
 
@@ -164,28 +253,44 @@ export function AdminPage() {
             Admin Bench Access
           </h1>
           <p className="mt-1 text-xs font-medium text-[#1E2433]/60">
-            Enter 4-digit Admin PIN
+            {EXPECTED_PIN
+              ? 'Enter your Admin Passcode to view live analytics'
+              : 'Admin access is locked until VITE_ADMIN_PIN is configured.'}
           </p>
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            data-testid="admin-pin-input"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="••••"
-            className="mt-4 min-h-[48px] w-full rounded-2xl border-2 border-[#1E2433]/20 bg-[#FAF7F0] text-center font-display text-2xl font-bold tracking-[0.4em] text-[#1E2433] outline-none focus:border-[#2E6F40]"
-          />
-          {pinError ? (
-            <p className="mt-2 text-xs font-bold text-[#D95D39]">{pinError}</p>
-          ) : null}
-          <button
-            type="submit"
-            data-testid="admin-pin-submit"
-            className="btn-tactile mt-4 flex min-h-[46px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-sm font-bold text-white"
-          >
-            Unlock Admin
-          </button>
+
+          {!EXPECTED_PIN ? (
+            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-[#D95D39]/35 bg-[#FCECE7] p-3 text-left text-xs font-semibold text-[#A63A1B]">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#D95D39]" />
+              <span>
+                Set <code>VITE_ADMIN_PIN</code> in Vercel Environment Variables and redeploy to enable admin unlock.
+              </span>
+            </div>
+          ) : (
+            <>
+              <input
+                type="password"
+                autoComplete="current-password"
+                maxLength={32}
+                disabled={lockoutSec > 0}
+                data-testid="admin-pin-input"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="••••••"
+                className="mt-4 min-h-[48px] w-full rounded-2xl border-2 border-[#1E2433]/20 bg-[#FAF7F0] px-3 text-center font-display text-xl font-bold tracking-[0.25em] text-[#1E2433] outline-none focus:border-[#2E6F40] disabled:opacity-50"
+              />
+              {pinError ? (
+                <p className="mt-2 text-xs font-bold text-[#D95D39]">{pinError}</p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={lockoutSec > 0 || !pin.trim()}
+                data-testid="admin-pin-submit"
+                className="btn-tactile mt-4 flex min-h-[46px] w-full items-center justify-center rounded-2xl border-2 border-[#1E2433] bg-[#1D4E89] font-display text-sm font-bold text-white disabled:opacity-55"
+              >
+                {lockoutSec > 0 ? `Locked (${lockoutSec}s)` : 'Unlock Admin'}
+              </button>
+            </>
+          )}
         </form>
       </main>
     );
@@ -202,12 +307,26 @@ export function AdminPage() {
             Real-time Firebase Streams &bull; Zero Refresh Needed
           </p>
         </div>
-        <span
-          data-testid="admin-presence-badge"
-          className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2E6F40]/40 bg-[#E8F3EB] px-3 py-1 text-xs font-extrabold text-[#2E6F40]"
-        >
-          🟢 {onlineCount} Online Now
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            data-testid="admin-presence-badge"
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2E6F40]/40 bg-[#E8F3EB] px-3 py-1 text-xs font-extrabold text-[#2E6F40]"
+          >
+            🟢 {onlineCount} Online Now
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setUnlocked(false);
+              setPin('');
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-[#1E2433]/20 bg-[#FAF7F0] px-2.5 py-1 text-xs font-bold text-[#1E2433]/80 hover:bg-[#FCECE7] hover:text-[#D95D39]"
+          >
+            <Lock className="h-3 w-3" />
+            Lock
+          </button>
+        </div>
       </div>
 
       {/* 3 Tabs */}
