@@ -17,12 +17,12 @@ import { AvatarBadge } from '../components/common/AvatarBadge';
 import { getGameById } from '../config/gamesRegistry';
 import { useSound } from '../context/SoundContext';
 import {
+  countActiveOnlineVisitors,
   deleteBugReport,
   markBugReportFixed,
   publishAnnouncement,
   subscribeAnnouncement,
   subscribeBugReports,
-  subscribePresenceCount,
   subscribeVisitors,
   type BugReportRecord,
   type VisitorRecord,
@@ -135,7 +135,6 @@ export function AdminPage() {
   const [hideEmptyVisitors, setHideEmptyVisitors] = useState<boolean>(true);
   const [selectedVisitorId, setSelectedVisitorId] = useState<string | null>(null);
   const [bugs, setBugs] = useState<BugReportRecord[]>([]);
-  const [onlineCount, setOnlineCount] = useState<number>(1);
   const [newVisitorIds, setNewVisitorIds] = useState<Set<string>>(new Set());
   const [newBugIds, setNewBugIds] = useState<Set<string>>(new Set());
   const [noticeText, setNoticeText] = useState('');
@@ -164,8 +163,6 @@ export function AdminPage() {
 
   useEffect(() => {
     if (!unlocked) return;
-
-    const unsubPresence = subscribePresenceCount(setOnlineCount);
 
     const unsubVisitors = subscribeVisitors((list) => {
       if (!initVisitorsRef.current) {
@@ -213,7 +210,6 @@ export function AdminPage() {
     });
 
     return () => {
-      unsubPresence();
       unsubVisitors();
       unsubBugs();
       unsubAnn();
@@ -326,6 +322,8 @@ export function AdminPage() {
     );
   }
 
+  const activeOnlineCount = countActiveOnlineVisitors(visitors);
+
   return (
     <main data-testid="admin-dashboard" className="mx-auto max-w-4xl space-y-4 px-4 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 shadow-[0_4px_0_#1E2433]">
@@ -342,7 +340,7 @@ export function AdminPage() {
             data-testid="admin-presence-badge"
             className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2E6F40]/40 bg-[#E8F3EB] px-3 py-1 text-xs font-extrabold text-[#2E6F40]"
           >
-            🟢 {onlineCount} Online Now
+            🟢 {activeOnlineCount} Online Now
           </span>
           <button
             type="button"
@@ -418,7 +416,7 @@ export function AdminPage() {
                   Unique Players: {visibleVisitors.length}
                 </h2>
                 <span className="rounded-full bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]">
-                  {visitors.filter((v) => v.isOnline).length} Active Now
+                  {activeOnlineCount} Active Now
                 </span>
               </div>
 

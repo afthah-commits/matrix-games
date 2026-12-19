@@ -572,15 +572,21 @@ export function startVisitorEngagementTracking(): () => void {
       connRef,
       (snap) => {
         if (snap.val() === true) {
-          void onDisconnect(visitorRef).update({
-            isOnline: false,
-            lastSeen: serverTimestamp(),
-            currentGame: null,
-          });
-          void update(visitorRef, {
-            isOnline: true,
-            lastSeen: serverTimestamp(),
-          }).catch(() => {});
+          void (async () => {
+            try {
+              await onDisconnect(visitorRef).update({
+                isOnline: false,
+                lastSeen: serverTimestamp(),
+                currentGame: null,
+              });
+              await update(visitorRef, {
+                isOnline: true,
+                lastSeen: serverTimestamp(),
+              });
+            } catch {
+              // Ignore transient connection/disconnect registration errors
+            }
+          })();
         }
       },
       () => {
@@ -883,6 +889,21 @@ export async function deleteBugReport(id: string): Promise<void> {
   notifyCommunity('bugs');
 }
 
+const STALE_VISITOR_ONLINE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Counts active online visitors from `/visitors` records (excluding stale
+ * orphaned entries and never counting `/admin` sessions).
+ */
+export function countActiveOnlineVisitors(
+  visitors: VisitorRecord[],
+  now = Date.now()
+): number {
+  return visitors.filter(
+    (v) => v.isOnline && now - (v.lastSeen || 0) <= STALE_VISITOR_ONLINE_MS
+  ).length;
+}
+
 export function startPresenceTracking(sessionId: string): () => void {
   if (isAdminRouteActive()) {
     return () => {};
@@ -894,14 +915,29 @@ export function startPresenceTracking(sessionId: string): () => void {
     const connRef = ref(db, '.info/connected');
     const presenceRef = ref(db, `presence/${sessionId}`);
 
+    const cleanupPresence = () => {
+      void remove(presenceRef).catch(() => {});
+    };
+
     void ensureFirebaseAuth().then((user) => {
       if (!active || !user) return;
       unsub = onValue(
         connRef,
         (snap) => {
           if (snap.val() === true) {
-            void onDisconnect(presenceRef).remove();
-            void set(presenceRef, { connectedAt: serverTimestamp() });
+            void (async () => {
+              try {
+                // Arm onDisconnect before writing presence so crashes/closes always clean up
+                await onDisconnect(presenceRef).remove();
+                if (!active) {
+                  await remove(presenceRef);
+                  return;
+                }
+                await set(presenceRef, { connectedAt: serverTimestamp() });
+              } catch {
+                // Ignore transient connection errors
+              }
+            })();
           }
         },
         () => {
@@ -910,10 +946,19 @@ export function startPresenceTracking(sessionId: string): () => void {
       );
     });
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', cleanupPresence);
+      window.addEventListener('beforeunload', cleanupPresence);
+    }
+
     return () => {
       active = false;
       unsub?.();
-      void remove(presenceRef).catch(() => {});
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', cleanupPresence);
+        window.removeEventListener('beforeunload', cleanupPresence);
+      }
+      cleanupPresence();
     };
   }
 
@@ -946,54 +991,9 @@ export function startPresenceTracking(sessionId: string): () => void {
 }
 
 export function subscribePresenceCount(callback: (count: number) => void): () => void {
-  const db = getFirebaseDatabase();
-  if (db) {
-    let active = true;
-    let unsub: (() => void) | null = null;
-    void ensureFirebaseAuth().then((user) => {
-      if (!active || !user) return;
-      unsub = onValue(
-        ref(db, 'presence'),
-        (snap) => {
-          if (!snap.exists()) {
-            callback(1);
-            return;
-          }
-          const val = snap.val() as Record<string, unknown>;
-          callback(Math.max(1, Object.keys(val).length));
-        },
-        () => {
-          callback(1);
-        }
-      );
-    });
-    return () => {
-      active = false;
-      unsub?.();
-    };
-  }
-
-  const emitLocal = () => {
-    const now = Date.now();
-    const map = readLocalJson<Record<string, number>>(LOCAL_PRESENCE_KEY, {});
-    const alive = Object.values(map).filter((ts) => now - ts <= 30000).length;
-    callback(Math.max(1, alive));
-  };
-  emitLocal();
-  const onMsg = (ev: MessageEvent<{ topic?: string }>) => {
-    if (ev.data?.topic === 'presence') emitLocal();
-  };
-  const onStorage = (ev: StorageEvent) => {
-    if (ev.key === LOCAL_PRESENCE_KEY) emitLocal();
-  };
-  window.addEventListener('matrix:presence-updated', emitLocal);
-  window.addEventListener('storage', onStorage);
-  communityChannel?.addEventListener('message', onMsg);
-  return () => {
-    window.removeEventListener('matrix:presence-updated', emitLocal);
-    window.removeEventListener('storage', onStorage);
-    communityChannel?.removeEventListener('message', onMsg);
-  };
+  return subscribeVisitors((visitors) => {
+    callback(countActiveOnlineVisitors(visitors));
+  });
 }
 
 export function subscribeAnnouncement(

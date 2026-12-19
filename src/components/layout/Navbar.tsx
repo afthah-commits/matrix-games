@@ -22,7 +22,7 @@ export function Navbar() {
   const ui = getUiText(settings.language);
   const isMl = settings.language === 'ml';
   const [coins, setCoins] = useState<number>(() => getLocalCoins());
-  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [onlineCount, setOnlineCount] = useState<number>(0);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallTip, setShowInstallTip] = useState(false);
 
