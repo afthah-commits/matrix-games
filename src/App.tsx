@@ -12,7 +12,10 @@ import { SoundProvider } from './context/SoundContext';
 import { AdminPage } from './pages/AdminPage';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
-import { startPresenceTracking } from './services/communityService';
+import {
+  startPresenceTracking,
+  startVisitorEngagementTracking,
+} from './services/communityService';
 
 function ScrollToTopOnRoute() {
   const { pathname } = useLocation();
@@ -36,6 +39,7 @@ export function App() {
       // Ignore storage issues
     }
     const stopPresence = startPresenceTracking(sessionId);
+    const stopVisitorTracking = startVisitorEngagementTracking();
 
     const onBug = () => setBugOpen(true);
     const onLb = () => setLeaderboardOpen(true);
@@ -43,6 +47,7 @@ export function App() {
     window.addEventListener('matrix:open-leaderboard', onLb);
     return () => {
       stopPresence();
+      stopVisitorTracking();
       window.removeEventListener('matrix:open-bug-report', onBug);
       window.removeEventListener('matrix:open-leaderboard', onLb);
     };

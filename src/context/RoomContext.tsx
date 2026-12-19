@@ -37,7 +37,12 @@ import {
   sanitizePlayerName,
   sanitizeRoomTitle,
 } from '../utils/sanitize';
-import { awardMatrixCoins, recordRecentlyPlayed } from '../services/communityService';
+import {
+  awardMatrixCoins,
+  recordRecentlyPlayed,
+  syncVisitorIdentity,
+  trackVisitorGameActivity,
+} from '../services/communityService';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
 const ROOM_CREATE_COOLDOWN_KEY = 'matrixgames_last_room_created_at_v1';
@@ -197,11 +202,25 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined') return;
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
+    const onProfileRestored = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ name?: string; avatar?: AvatarId }>).detail;
+      if (!detail?.name) return;
+      setProfile((prev) => {
+        if (prev.name.trim()) return prev;
+        return {
+          ...prev,
+          name: sanitizePlayerName(detail.name, prev.name),
+          avatar: detail.avatar || prev.avatar,
+        };
+      });
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('matrix:profile-restored', onProfileRestored);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('matrix:profile-restored', onProfileRestored);
     };
   }, []);
 
@@ -222,6 +241,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage errors
     }
+    void syncVisitorIdentity(trimmed, avatar);
     if (activeCode) {
       void syncEngine.mutateRoom(activeCode, (curr) => {
         const me = curr.players?.[next.id];
@@ -927,12 +947,30 @@ export function RoomProvider({ children }: { children: ReactNode }) {
 
   const rewardedMatchRef = useRef<string>('');
   const recordedRecentRef = useRef<string>('');
+  const activeTrackedGameRef = useRef<string | null>(null);
 
-  // Record recently played games & award +50..+150 Matrix Coins cleanly on match completion
+  // Record recently played games, visitor game activity, & Matrix Coins cleanly
   useEffect(() => {
+    const isPlaying = Boolean(room && room.status === 'playing' && room.gameId);
+    const activeGame = isPlaying && room ? room.gameId : null;
+    if (activeTrackedGameRef.current !== activeGame) {
+      activeTrackedGameRef.current = activeGame;
+      if (activeGame && room) {
+        const recentKey = `${room.code}:${room.gameId}:${room.createdAt}`;
+        const shouldCountPlay = recordedRecentRef.current !== recentKey;
+        if (shouldCountPlay) {
+          recordedRecentRef.current = recentKey;
+          recordRecentlyPlayed(room.gameId);
+        }
+        void trackVisitorGameActivity(activeGame, shouldCountPlay);
+      } else {
+        void trackVisitorGameActivity(null, false);
+      }
+    }
+
     if (!room) return;
     if (room.status === 'playing') {
-      const recentKey = `${room.code}:${room.gameId}`;
+      const recentKey = `${room.code}:${room.gameId}:${room.createdAt}`;
       if (recordedRecentRef.current !== recentKey) {
         recordedRecentRef.current = recentKey;
         recordRecentlyPlayed(room.gameId);

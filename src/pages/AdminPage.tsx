@@ -1,6 +1,7 @@
-import { Bug, CheckCircle2, Lock, Megaphone, Trash2, Users } from 'lucide-react';
+import { Bug, CheckCircle2, Clock, Lock, Megaphone, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AvatarBadge } from '../components/common/AvatarBadge';
+import { getGameById } from '../config/gamesRegistry';
 import { useSound } from '../context/SoundContext';
 import {
   deleteBugReport,
@@ -15,6 +16,44 @@ import {
 } from '../services/communityService';
 
 const EXPECTED_PIN = import.meta.env.VITE_ADMIN_PIN || '2122';
+
+function formatPlayDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds || 0));
+  if (safe >= 3600) {
+    const hours = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    return `${hours}h ${mins}m`;
+  }
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}m ${secs}s`;
+}
+
+function resolveFavoriteOrCurrentGame(v: VisitorRecord): {
+  label: string;
+  isPlayingNow: boolean;
+} {
+  if (v.isOnline && v.currentGame) {
+    const game = getGameById(v.currentGame);
+    return {
+      label: game ? `${game.icon} ${game.title}` : v.currentGame,
+      isPlayingNow: true,
+    };
+  }
+
+  const entries = Object.entries(v.gamesPlayed || {});
+  if (entries.length > 0) {
+    entries.sort((a, b) => b[1] - a[1]);
+    const [topId, topCount] = entries[0];
+    const game = getGameById(topId);
+    return {
+      label: `${game ? `${game.icon} ${game.title}` : topId} (${topCount}×)`,
+      isPlayingNow: false,
+    };
+  }
+
+  return { label: 'Hub / None yet', isPlayingNow: false };
+}
 
 export function AdminPage() {
   const { sound } = useSound();
@@ -213,37 +252,74 @@ export function AdminPage() {
 
       {tab === 'visitors' ? (
         <section className="rounded-3xl border-2 border-[#1E2433] bg-[#FFFDF8] p-4 space-y-2.5">
-          <h2 className="font-display text-base font-bold text-[#1E2433]">
-            Total Visitors: {visitors.length}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-[#1E2433]">
+              Unique Players: {visitors.length}
+            </h2>
+            <span className="rounded-full bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]">
+              {visitors.filter((v) => v.isOnline).length} Active Now
+            </span>
+          </div>
           {visitors.length === 0 ? (
             <p className="text-xs text-[#1E2433]/60">No visitors logged yet.</p>
           ) : (
             <div className="space-y-2">
-              {visitors.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex items-center justify-between rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3 py-2"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <AvatarBadge avatar={v.avatar} size="sm" />
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <p className="font-display text-sm font-bold text-[#1E2433]">{v.name}</p>
-                        {newVisitorIds.has(v.id) ? (
-                          <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
-                            NEW
+              {visitors.map((v) => {
+                const gameInfo = resolveFavoriteOrCurrentGame(v);
+                return (
+                  <div
+                    key={v.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1E2433]/15 bg-[#FAF7F0] px-3.5 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <AvatarBadge avatar={v.avatar} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-display text-sm font-bold text-[#1E2433]">
+                            {v.name}
+                          </p>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              v.isOnline
+                                ? 'bg-[#E8F3EB] text-[#2E6F40]'
+                                : 'bg-[#1E2433]/10 text-[#1E2433]/60'
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                v.isOnline ? 'bg-[#2E6F40]' : 'bg-[#1E2433]/40'
+                              }`}
+                            />
+                            {v.isOnline ? 'Online' : 'Offline'}
                           </span>
-                        ) : null}
+                          {newVisitorIds.has(v.id) ? (
+                            <span className="rounded-full bg-[#D95D39] px-1.5 py-0.5 text-[9px] font-black text-white">
+                              NEW
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-medium text-[#1E2433]/70">
+                          {gameInfo.isPlayingNow ? 'Playing: ' : 'Fav Game: '}
+                          <span className="font-bold text-[#1E2433]">{gameInfo.label}</span>
+                        </p>
                       </div>
-                      <p className="text-[11px] text-[#1E2433]/60">{v.device}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                      <span className="rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#1E2433]">
+                        {v.visitCount} visit{v.visitCount === 1 ? '' : 's'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#2E6F40]">
+                        <Clock className="h-3 w-3" />
+                        {formatPlayDuration(v.totalTimeSeconds)}
+                      </span>
+                      <span className="text-[#1D4E89]">
+                        Last: {new Date(v.lastSeen).toLocaleString()}
+                      </span>
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold text-[#1D4E89]">
-                    {new Date(v.timestamp).toLocaleString()}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

@@ -1,10 +1,24 @@
-import { get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update } from 'firebase/database';
+import {
+  get,
+  onDisconnect,
+  onValue,
+  push,
+  ref,
+  remove,
+  runTransaction,
+  serverTimestamp,
+  set,
+  update,
+} from 'firebase/database';
 import type { AvatarId } from '../types/room';
 import { MAX_BUG_NOTE_LENGTH, sanitizeInputLive, sanitizePlayerName } from '../utils/sanitize';
 import { ensureFirebaseAuth, getFirebaseDatabase } from './firebaseConfig';
 
-const VISITOR_LOGGED_KEY = 'matrix_visitor_logged_v1';
-const LOCAL_VISITORS_KEY = 'matrix_local_visitors_v1';
+const VISITOR_SESSION_COUNTED_KEY = 'matrix_visitor_session_counted_v1';
+const LOCAL_VISITOR_ID_KEY = 'matrix_local_visitor_id_v1';
+const LOCAL_VISITORS_KEY = 'matrix_local_visitors_v2';
+const PLAYER_NAME_KEY = 'matrix_player_name';
+const PLAYER_AVATAR_KEY = 'matrix_player_avatar';
 const LOCAL_BUGS_KEY = 'matrix_local_bug_reports_v1';
 const LOCAL_ANNOUNCEMENT_KEY = 'matrix_local_announcement_v1';
 const LOCAL_PRESENCE_KEY = 'matrix_local_presence_v1';
@@ -12,6 +26,8 @@ const LOCAL_COINS_KEY = 'matrix_coins_v1';
 const LOCAL_LEADERBOARD_KEY = 'matrix_local_leaderboard_v1';
 const FAVORITES_KEY = 'matrix_favorites_v1';
 const RECENT_GAMES_KEY = 'matrix_recent_games_v1';
+
+const TIME_FLUSH_INTERVAL_MS = 30_000;
 
 const communityChannel =
   typeof window !== 'undefined' && 'BroadcastChannel' in window
@@ -29,8 +45,13 @@ export interface VisitorRecord {
   id: string;
   name: string;
   avatar: AvatarId;
-  timestamp: number;
-  device: string;
+  firstSeen: number;
+  lastSeen: number;
+  visitCount: number;
+  totalTimeSeconds: number;
+  isOnline: boolean;
+  currentGame: string | null;
+  gamesPlayed: Record<string, number>;
 }
 
 export interface BugReportRecord {
@@ -75,48 +96,457 @@ function writeLocalJson(key: string, value: unknown) {
   }
 }
 
-function detectDeviceSummary(): string {
-  if (typeof navigator === 'undefined') return 'Unknown';
-  const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) return 'Android Mobile';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Device';
-  if (/Mobile/i.test(ua)) return 'Mobile Browser';
-  return 'Desktop Browser';
+function getOrCreateLocalVisitorId(): string {
+  try {
+    const existing = localStorage.getItem(LOCAL_VISITOR_ID_KEY);
+    if (existing) return existing;
+    const created =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `local_${crypto.randomUUID()}`
+        : `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(LOCAL_VISITOR_ID_KEY, created);
+    return created;
+  } catch {
+    return 'local_guest';
+  }
 }
 
-export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise<void> {
+function readSavedPlayerIdentity(): { name: string; avatar: AvatarId } {
   try {
-    if (localStorage.getItem(VISITOR_LOGGED_KEY)) return;
-    localStorage.setItem(VISITOR_LOGGED_KEY, '1');
+    const savedName = sanitizePlayerName(localStorage.getItem(PLAYER_NAME_KEY), '');
+    const savedAvatar = (localStorage.getItem(PLAYER_AVATAR_KEY) as AvatarId | null) || 'mundu';
+    return { name: savedName, avatar: savedAvatar };
+  } catch {
+    return { name: '', avatar: 'mundu' };
+  }
+}
+
+function persistSavedPlayerIdentity(name: string, avatar: AvatarId) {
+  try {
+    if (name) {
+      localStorage.setItem(PLAYER_NAME_KEY, name);
+      localStorage.setItem(PLAYER_AVATAR_KEY, avatar);
+      window.dispatchEvent(
+        new CustomEvent('matrix:profile-restored', { detail: { name, avatar } })
+      );
+    }
   } catch {
     // Ignore storage issues
   }
+}
 
-  const entry: Omit<VisitorRecord, 'id'> = {
-    name: sanitizePlayerName(name, 'Player'),
-    avatar,
-    timestamp: Date.now(),
-    device: detectDeviceSummary(),
+function normalizeGamesPlayed(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [gameId, count] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      out[gameId] = Math.floor(count);
+    }
+  }
+  return out;
+}
+
+function normalizeVisitorRecord(id: string, raw: unknown): VisitorRecord {
+  const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const legacyTs = typeof rec.timestamp === 'number' ? rec.timestamp : Date.now();
+  const firstSeen = typeof rec.firstSeen === 'number' ? rec.firstSeen : legacyTs;
+  const lastSeen = typeof rec.lastSeen === 'number' ? rec.lastSeen : firstSeen;
+  return {
+    id,
+    name: sanitizePlayerName(typeof rec.name === 'string' ? rec.name : '', 'Player'),
+    avatar: (typeof rec.avatar === 'string' ? rec.avatar : 'mundu') as AvatarId,
+    firstSeen,
+    lastSeen,
+    visitCount:
+      typeof rec.visitCount === 'number' && rec.visitCount >= 1
+        ? Math.floor(rec.visitCount)
+        : 1,
+    totalTimeSeconds:
+      typeof rec.totalTimeSeconds === 'number' && rec.totalTimeSeconds >= 0
+        ? Math.floor(rec.totalTimeSeconds)
+        : 0,
+    isOnline: Boolean(rec.isOnline),
+    currentGame: typeof rec.currentGame === 'string' && rec.currentGame ? rec.currentGame : null,
+    gamesPlayed: normalizeGamesPlayed(rec.gamesPlayed),
   };
+}
+
+function readLocalVisitorsMap(): Record<string, Omit<VisitorRecord, 'id'>> {
+  const raw = readLocalJson<Record<string, unknown>>(LOCAL_VISITORS_KEY, {});
+  const out: Record<string, Omit<VisitorRecord, 'id'>> = {};
+  for (const [id, val] of Object.entries(raw)) {
+    const normalized = normalizeVisitorRecord(id, val);
+    const { id: _id, ...rest } = normalized;
+    out[id] = rest;
+  }
+  return out;
+}
+
+function sortVisitors(list: VisitorRecord[]): VisitorRecord[] {
+  return [...list].sort(
+    (a, b) => Number(b.isOnline) - Number(a.isOnline) || (b.lastSeen || 0) - (a.lastSeen || 0)
+  );
+}
+
+function shouldCountNewSession(): boolean {
+  try {
+    if (sessionStorage.getItem(VISITOR_SESSION_COUNTED_KEY)) {
+      return false;
+    }
+    sessionStorage.setItem(VISITOR_SESSION_COUNTED_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildUpdatedVisitorPayload(
+  existingRaw: unknown,
+  options: {
+    now: number;
+    name?: string;
+    avatar?: AvatarId;
+    incrementVisit?: boolean;
+    deltaSeconds?: number;
+    isOnline?: boolean;
+    currentGame?: string | null;
+    incrementGameId?: string | null;
+  }
+): Omit<VisitorRecord, 'id'> {
+  const existing = existingRaw ? normalizeVisitorRecord('tmp', existingRaw) : null;
+  const saved = readSavedPlayerIdentity();
+  const explicitName = options.name ? sanitizePlayerName(options.name, '') : '';
+  const resolvedName =
+    explicitName ||
+    saved.name ||
+    (existing?.name && existing.name !== 'Player' ? existing.name : 'Player');
+  const resolvedAvatar = options.avatar || (saved.name ? saved.avatar : existing?.avatar) || 'mundu';
+
+  const gamesPlayed = { ...(existing?.gamesPlayed || {}) };
+  if (options.incrementGameId) {
+    gamesPlayed[options.incrementGameId] = (gamesPlayed[options.incrementGameId] || 0) + 1;
+  }
+
+  const nextCurrentGame =
+    options.currentGame !== undefined ? options.currentGame : existing?.currentGame ?? null;
+
+  const baseVisits = existing ? existing.visitCount : 0;
+  const nextVisits = options.incrementVisit
+    ? baseVisits + 1
+    : Math.max(1, baseVisits);
+
+  const nextTime = Math.max(
+    0,
+    (existing?.totalTimeSeconds || 0) + Math.max(0, Math.floor(options.deltaSeconds || 0))
+  );
+
+  const payload: Omit<VisitorRecord, 'id'> = {
+    name: resolvedName,
+    avatar: resolvedAvatar,
+    firstSeen: existing?.firstSeen || options.now,
+    lastSeen: options.now,
+    visitCount: nextVisits,
+    totalTimeSeconds: nextTime,
+    isOnline: options.isOnline ?? existing?.isOnline ?? true,
+    currentGame: nextCurrentGame,
+    gamesPlayed,
+  };
+
+  return payload;
+}
+
+/**
+ * Creates or updates the unique visitor record keyed by Firebase Anonymous UID
+ * (or stable local visitor ID when offline) without duplicating entries.
+ */
+export async function syncVisitorIdentity(
+  name?: string,
+  avatar?: AvatarId
+): Promise<void> {
+  const cleanName = name ? sanitizePlayerName(name, 'Player') : undefined;
+  const now = Date.now();
 
   const db = getFirebaseDatabase();
   if (db) {
     try {
-      await ensureFirebaseAuth();
-      const node = push(ref(db, 'visitors'));
-      await set(node, entry);
-      return;
+      const user = await ensureFirebaseAuth();
+      if (user) {
+        const visitorRef = ref(db, `visitors/${user.uid}`);
+        let restored: { name: string; avatar: AvatarId } | null = null;
+        await runTransaction(visitorRef, (curr) => {
+          const next = buildUpdatedVisitorPayload(curr, {
+            now,
+            name: cleanName,
+            avatar,
+            isOnline: true,
+          });
+          if (!cleanName && !readSavedPlayerIdentity().name && next.name !== 'Player') {
+            restored = { name: next.name, avatar: next.avatar };
+          }
+          // Firebase RTDB rejects `null` values in objects if schema expects string
+          if (next.currentGame === null) {
+            return {
+              name: next.name,
+              avatar: next.avatar,
+              firstSeen: next.firstSeen,
+              lastSeen: next.lastSeen,
+              visitCount: next.visitCount,
+              totalTimeSeconds: next.totalTimeSeconds,
+              isOnline: next.isOnline,
+              gamesPlayed: next.gamesPlayed,
+            };
+          }
+          return next;
+        });
+        if (restored) {
+          persistSavedPlayerIdentity(
+            (restored as { name: string; avatar: AvatarId }).name,
+            (restored as { name: string; avatar: AvatarId }).avatar
+          );
+        }
+        return;
+      }
     } catch {
       // Fallback locally
     }
   }
 
-  const existing = readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
-  writeLocalJson(LOCAL_VISITORS_KEY, [
-    { id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...entry },
-    ...existing.slice(0, 99),
-  ]);
+  const localId = getOrCreateLocalVisitorId();
+  const map = readLocalVisitorsMap();
+  map[localId] = buildUpdatedVisitorPayload(map[localId], {
+    now,
+    name: cleanName,
+    avatar,
+    isOnline: true,
+  });
+  writeLocalJson(LOCAL_VISITORS_KEY, map);
   notifyCommunity('visitors');
+}
+
+export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise<void> {
+  await syncVisitorIdentity(name, avatar);
+}
+
+/**
+ * Updates the visitor's active game and optionally increments `gamesPlayed[gameId]`.
+ */
+export async function trackVisitorGameActivity(
+  gameId: string | null,
+  incrementPlayCount = false
+): Promise<void> {
+  const cleanGameId = gameId ? sanitizeInputLive(gameId, 50).trim() || null : null;
+  const now = Date.now();
+
+  const db = getFirebaseDatabase();
+  if (db) {
+    try {
+      const user = await ensureFirebaseAuth();
+      if (user) {
+        const visitorRef = ref(db, `visitors/${user.uid}`);
+        await runTransaction(visitorRef, (curr) => {
+          const next = buildUpdatedVisitorPayload(curr, {
+            now,
+            isOnline: true,
+            currentGame: cleanGameId,
+            incrementGameId: incrementPlayCount ? cleanGameId : null,
+          });
+          if (next.currentGame === null) {
+            return {
+              name: next.name,
+              avatar: next.avatar,
+              firstSeen: next.firstSeen,
+              lastSeen: next.lastSeen,
+              visitCount: next.visitCount,
+              totalTimeSeconds: next.totalTimeSeconds,
+              isOnline: next.isOnline,
+              gamesPlayed: next.gamesPlayed,
+            };
+          }
+          return next;
+        });
+        return;
+      }
+    } catch {
+      // Fallback locally
+    }
+  }
+
+  const localId = getOrCreateLocalVisitorId();
+  const map = readLocalVisitorsMap();
+  map[localId] = buildUpdatedVisitorPayload(map[localId], {
+    now,
+    isOnline: true,
+    currentGame: cleanGameId,
+    incrementGameId: incrementPlayCount ? cleanGameId : null,
+  });
+  writeLocalJson(LOCAL_VISITORS_KEY, map);
+  notifyCommunity('visitors');
+}
+
+/**
+ * Starts privacy-friendly visitor engagement tracking:
+ * - Keys visitor profile at `/visitors/${uid}`
+ * - Increments `visitCount` once per browser session (`sessionStorage`)
+ * - Tracks `isOnline` via RTDB `onDisconnect`
+ * - Increments `totalTimeSeconds` strictly while `document.visibilityState === 'visible'`
+ */
+export function startVisitorEngagementTracking(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  let active = true;
+  let visibleStartMs: number | null =
+    document.visibilityState === 'visible' ? Date.now() : null;
+  let connUnsub: (() => void) | null = null;
+  let activeUid: string | null = null;
+
+  const incrementVisit = shouldCountNewSession();
+
+  const consumeVisibleSeconds = (): number => {
+    if (visibleStartMs === null) return 0;
+    const elapsedSec = Math.floor((Date.now() - visibleStartMs) / 1000);
+    if (elapsedSec > 0) {
+      visibleStartMs += elapsedSec * 1000;
+    }
+    return Math.max(0, elapsedSec);
+  };
+
+  const flushToStore = async (options?: { goingOffline?: boolean; isInitial?: boolean }) => {
+    const deltaSeconds = consumeVisibleSeconds();
+    const shouldCountVisit = Boolean(options?.isInitial && incrementVisit);
+    if (!options?.isInitial && !options?.goingOffline && deltaSeconds <= 0) {
+      return;
+    }
+
+    const now = Date.now();
+    const db = getFirebaseDatabase();
+    if (db) {
+      try {
+        const user = activeUid ? { uid: activeUid } : await ensureFirebaseAuth();
+        if (user) {
+          activeUid = user.uid;
+          const visitorRef = ref(db, `visitors/${user.uid}`);
+          let restored: { name: string; avatar: AvatarId } | null = null;
+          await runTransaction(visitorRef, (curr) => {
+            const next = buildUpdatedVisitorPayload(curr, {
+              now,
+              incrementVisit: shouldCountVisit,
+              deltaSeconds,
+              isOnline: options?.goingOffline ? false : true,
+              currentGame: options?.goingOffline ? null : undefined,
+            });
+            if (!readSavedPlayerIdentity().name && next.name !== 'Player') {
+              restored = { name: next.name, avatar: next.avatar };
+            }
+            if (next.currentGame === null) {
+              return {
+                name: next.name,
+                avatar: next.avatar,
+                firstSeen: next.firstSeen,
+                lastSeen: next.lastSeen,
+                visitCount: next.visitCount,
+                totalTimeSeconds: next.totalTimeSeconds,
+                isOnline: next.isOnline,
+                gamesPlayed: next.gamesPlayed,
+              };
+            }
+            return next;
+          });
+          if (restored) {
+            persistSavedPlayerIdentity(
+              (restored as { name: string; avatar: AvatarId }).name,
+              (restored as { name: string; avatar: AvatarId }).avatar
+            );
+          }
+          return;
+        }
+      } catch {
+        // Fallback locally
+      }
+    }
+
+    const localId = getOrCreateLocalVisitorId();
+    const map = readLocalVisitorsMap();
+    map[localId] = buildUpdatedVisitorPayload(map[localId], {
+      now,
+      incrementVisit: shouldCountVisit,
+      deltaSeconds,
+      isOnline: options?.goingOffline ? false : true,
+      currentGame: options?.goingOffline ? null : undefined,
+    });
+    writeLocalJson(LOCAL_VISITORS_KEY, map);
+    notifyCommunity('visitors');
+  };
+
+  const initFirebaseSession = async () => {
+    await flushToStore({ isInitial: true });
+    if (!active) return;
+
+    const db = getFirebaseDatabase();
+    if (!db) return;
+    const user = await ensureFirebaseAuth();
+    if (!active || !user) return;
+    activeUid = user.uid;
+
+    const connRef = ref(db, '.info/connected');
+    const visitorRef = ref(db, `visitors/${user.uid}`);
+    connUnsub = onValue(
+      connRef,
+      (snap) => {
+        if (snap.val() === true) {
+          void onDisconnect(visitorRef).update({
+            isOnline: false,
+            lastSeen: serverTimestamp(),
+            currentGame: null,
+          });
+          void update(visitorRef, {
+            isOnline: true,
+            lastSeen: serverTimestamp(),
+          }).catch(() => {});
+        }
+      },
+      () => {
+        // Ignore transient connection listener errors
+      }
+    );
+  };
+
+  void initFirebaseSession();
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      visibleStartMs = Date.now();
+    } else {
+      void flushToStore();
+      visibleStartMs = null;
+    }
+  };
+
+  const onPageHide = () => {
+    void flushToStore({ goingOffline: true });
+    visibleStartMs = null;
+  };
+
+  const intervalId = window.setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      void flushToStore();
+    }
+  }, TIME_FLUSH_INTERVAL_MS);
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('beforeunload', onPageHide);
+
+  return () => {
+    active = false;
+    window.clearInterval(intervalId);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('beforeunload', onPageHide);
+    connUnsub?.();
+    void flushToStore({ goingOffline: true });
+  };
 }
 
 export async function listVisitors(): Promise<VisitorRecord[]> {
@@ -126,15 +556,18 @@ export async function listVisitors(): Promise<VisitorRecord[]> {
       await ensureFirebaseAuth();
       const snap = await get(ref(db, 'visitors'));
       if (!snap.exists()) return [];
-      const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
-      return Object.entries(val)
-        .map(([id, item]) => ({ id, ...item }))
-        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const val = snap.val() as Record<string, unknown>;
+      return sortVisitors(
+        Object.entries(val).map(([id, item]) => normalizeVisitorRecord(id, item))
+      );
     } catch {
       return [];
     }
   }
-  return readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []);
+  const map = readLocalVisitorsMap();
+  return sortVisitors(
+    Object.entries(map).map(([id, item]) => normalizeVisitorRecord(id, item))
+  );
 }
 
 export function subscribeVisitors(callback: (visitors: VisitorRecord[]) => void): () => void {
@@ -151,11 +584,11 @@ export function subscribeVisitors(callback: (visitors: VisitorRecord[]) => void)
             callback([]);
             return;
           }
-          const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
+          const val = snap.val() as Record<string, unknown>;
           callback(
-            Object.entries(val)
-              .map(([id, item]) => ({ id, ...item }))
-              .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+            sortVisitors(
+              Object.entries(val).map(([id, item]) => normalizeVisitorRecord(id, item))
+            )
           );
         },
         () => {
@@ -169,7 +602,14 @@ export function subscribeVisitors(callback: (visitors: VisitorRecord[]) => void)
     };
   }
 
-  const emitLocal = () => callback(readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []));
+  const emitLocal = () => {
+    const map = readLocalVisitorsMap();
+    callback(
+      sortVisitors(
+        Object.entries(map).map(([id, item]) => normalizeVisitorRecord(id, item))
+      )
+    );
+  };
   emitLocal();
   const onMsg = (ev: MessageEvent<{ topic?: string }>) => {
     if (ev.data?.topic === 'visitors') emitLocal();

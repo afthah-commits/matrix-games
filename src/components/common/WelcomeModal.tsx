@@ -1,5 +1,5 @@
 import { Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
@@ -25,9 +25,9 @@ export function WelcomeModal() {
 
   const [open, setOpen] = useState<boolean>(() => {
     try {
-      return !localStorage.getItem(WELCOME_NAME_KEY)?.trim();
+      return !localStorage.getItem(WELCOME_NAME_KEY)?.trim() && !profile.name.trim();
     } catch {
-      return false;
+      return !profile.name.trim();
     }
   });
   const [name, setName] = useState(
@@ -35,7 +35,21 @@ export function WelcomeModal() {
   );
   const [avatar, setAvatar] = useState<AvatarId>(profile.avatar || 'mundu');
 
-  if (!open || isSpecialRoute) return null;
+  useEffect(() => {
+    const onRestored = () => {
+      try {
+        if (localStorage.getItem(WELCOME_NAME_KEY)?.trim()) {
+          setOpen(false);
+        }
+      } catch {
+        // Ignore storage issues
+      }
+    };
+    window.addEventListener('matrix:profile-restored', onRestored);
+    return () => window.removeEventListener('matrix:profile-restored', onRestored);
+  }, []);
+
+  if (!open || isSpecialRoute || profile.name.trim()) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();

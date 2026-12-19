@@ -222,22 +222,41 @@
     "visitors": {
       ".read": "auth != null",
       ".write": false,
-      ".indexOn": ["timestamp"],
+      ".indexOn": ["lastSeen", "firstSeen", "visitCount", "totalTimeSeconds"],
 
-      "$visitorId": {
-        ".write": "auth != null && !data.exists()",
-        ".validate": "newData.hasChildren(['name', 'avatar', 'timestamp', 'device'])",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['name', 'avatar', 'firstSeen', 'lastSeen', 'visitCount', 'totalTimeSeconds', 'isOnline'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
         },
         "avatar": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
         },
-        "timestamp": {
+        "firstSeen": {
           ".validate": "newData.isNumber()"
         },
-        "device": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+        "lastSeen": {
+          ".validate": "newData.isNumber()"
+        },
+        "visitCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000"
+        },
+        "totalTimeSeconds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+        },
+        "isOnline": {
+          ".validate": "newData.isBoolean()"
+        },
+        "currentGame": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 50"
+        },
+        "gamesPlayed": {
+          ".validate": "!newData.isString() && !newData.isBoolean() && !newData.isNumber()",
+          "$gameId": {
+            ".validate": "$gameId.length >= 1 && $gameId.length <= 50 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+          }
         },
         "$other": {
           ".validate": false
