@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import { getAvatarMeta } from '../../utils/avatars';
+import { MAX_CHAT_MESSAGE_LENGTH, sanitizeInputLive } from '../../utils/sanitize';
 
 const QUICK_BLUFFS = [
   'Njan alla!',
@@ -123,8 +124,8 @@ export function MiniChat({ compact = false }: { compact?: boolean }) {
         <input
           type="text"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={140}
+          onChange={(e) => setText(sanitizeInputLive(e.target.value, MAX_CHAT_MESSAGE_LENGTH))}
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           placeholder="Say something suspicious..."
           className="flex-1 rounded-xl border border-[#1E2433]/20 bg-white px-3 py-2 text-xs font-medium text-[#1E2433] outline-none focus:border-[#1D4E89]"
         />

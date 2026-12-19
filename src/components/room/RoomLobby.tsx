@@ -29,6 +29,7 @@ import type { AvatarId } from '../../types/room';
 import { AVATAR_OPTIONS } from '../../utils/avatars';
 import { getUiText } from '../../utils/i18n';
 import { buildInviteUrl, isLocalRoomCode } from '../../utils/roomCode';
+import { MAX_PLAYER_NAME_LENGTH, sanitizeInputLive } from '../../utils/sanitize';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { GameRulesModal } from '../hub/GameRulesModal';
 import { MiniChat } from './MiniChat';
@@ -484,9 +485,11 @@ export function RoomLobby() {
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    maxLength={18}
+                    maxLength={MAX_PLAYER_NAME_LENGTH}
                     value={draftName}
-                    onChange={(e) => setDraftName(e.target.value)}
+                    onChange={(e) =>
+                      setDraftName(sanitizeInputLive(e.target.value, MAX_PLAYER_NAME_LENGTH))
+                    }
                     className="min-h-[42px] flex-1 rounded-xl border-2 border-[#1E2433]/20 bg-white px-3 text-sm font-bold text-[#1E2433]"
                   />
                   <button

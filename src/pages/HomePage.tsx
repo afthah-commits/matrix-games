@@ -90,7 +90,9 @@ export function HomePage() {
   const handleQuick1v1 = async () => {
     sound.playPop();
     const res = await quickMatch1v1('any', profile);
-    navigate(`/room/${res.code}`);
+    if (res.code) {
+      navigate(`/room/${res.code}`);
+    }
   };
 
   const featuredGame = useMemo(

@@ -6,6 +6,11 @@ import { useSound } from '../../context/SoundContext';
 import { recordVisitorOnce } from '../../services/communityService';
 import type { AvatarId } from '../../types/room';
 import { AVATAR_OPTIONS } from '../../utils/avatars';
+import {
+  MAX_PLAYER_NAME_LENGTH,
+  sanitizeInputLive,
+  sanitizePlayerName,
+} from '../../utils/sanitize';
 import { AvatarBadge } from '../common/AvatarBadge';
 
 const WELCOME_NAME_KEY = 'matrix_player_name';
@@ -34,7 +39,7 @@ export function WelcomeModal() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const clean = name.trim() || 'ചങ്ങാതി';
+    const clean = sanitizePlayerName(name, 'ചങ്ങാതി');
     sound.playCatchSuccess();
     try {
       localStorage.setItem(WELCOME_NAME_KEY, clean);
@@ -80,10 +85,10 @@ export function WelcomeModal() {
             id="welcome-name-input"
             data-testid="welcome-name-input"
             type="text"
-            maxLength={20}
+            maxLength={MAX_PLAYER_NAME_LENGTH}
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setName(sanitizeInputLive(e.target.value, MAX_PLAYER_NAME_LENGTH))}
             placeholder="ഉദാ: അനന്തു / Ananthu"
             className="mt-1 min-h-[46px] w-full rounded-2xl border-2 border-[#1E2433]/20 bg-[#FAF7F0] px-3.5 text-sm font-bold text-[#1E2433] outline-none focus:border-[#2E6F40] focus:bg-white"
           />

@@ -21,6 +21,12 @@ import type { AvatarId, RoomVisibility } from '../../types/room';
 import { AVATAR_OPTIONS } from '../../utils/avatars';
 import { getUiText } from '../../utils/i18n';
 import { normalizeRoomCode } from '../../utils/roomCode';
+import {
+  MAX_CUSTOM_ROOM_TITLE_LENGTH,
+  MAX_PLAYER_NAME_LENGTH,
+  sanitizeInputLive,
+  sanitizePlayerName,
+} from '../../utils/sanitize';
 
 interface JoinCreateModalProps {
   isOpen: boolean;
@@ -49,6 +55,7 @@ export function JoinCreateModal({
     createRoom,
     joinRoom,
     quickMatch1v1,
+    roomCreateCooldownSec,
     error,
     clearError,
   } = useRoom();
@@ -76,12 +83,21 @@ export function JoinCreateModal({
     setLocalError(null);
     clearError();
 
-    const cleanName = name.trim();
+    const cleanName = sanitizePlayerName(name, '');
     if (!cleanName) {
       setLocalError(
         isMl
           ? 'ആദ്യം നിങ്ങളുടെ പേര് എഴുതൂ!'
           : 'Enter your name first!'
+      );
+      return;
+    }
+
+    if (mode === 'create' && roomCreateCooldownSec > 0) {
+      setLocalError(
+        isMl
+          ? `അടുത്ത റൂം തുടങ്ങാൻ ${roomCreateCooldownSec} സെക്കൻഡ് കാത്തിരിക്കൂ.`
+          : `Please wait ${roomCreateCooldownSec}s before creating another room.`
       );
       return;
     }
@@ -103,7 +119,9 @@ export function JoinCreateModal({
           roomTitle,
           maxPlayers
         );
-        onEnteredRoom(code);
+        if (code) {
+          onEnteredRoom(code);
+        }
       } else {
         const ok = await joinRoom(roomCode, updated);
         if (ok) {
@@ -116,16 +134,19 @@ export function JoinCreateModal({
   };
 
   const handleQuick1v1 = async () => {
+    if (roomCreateCooldownSec > 0) return;
     setLocalError(null);
     clearError();
-    const cleanName = name.trim() || 'Challenger';
+    const cleanName = sanitizePlayerName(name, 'Challenger');
     setSubmitting(true);
     requestGameFullscreen();
     sound.playPop();
     try {
       const updated = updateProfile(cleanName, avatar);
       const res = await quickMatch1v1(initialGameId, updated);
-      onEnteredRoom(res.code);
+      if (res.code) {
+        onEnteredRoom(res.code);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -193,7 +214,7 @@ export function JoinCreateModal({
                   type="text"
                   maxLength={5}
                   value={roomCode}
-                  onChange={(e) => setRoomCode(normalizeRoomCode(e.target.value))}
+                  onChange={(e) => setRoomCode(normalizeRoomCode(e.target.value).slice(0, 5))}
                   autoCapitalize="characters"
                   autoComplete="off"
                   spellCheck={false}
@@ -215,9 +236,9 @@ export function JoinCreateModal({
             <input
               id="player-nickname"
               type="text"
-              maxLength={18}
+              maxLength={MAX_PLAYER_NAME_LENGTH}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(sanitizeInputLive(e.target.value, MAX_PLAYER_NAME_LENGTH))}
               placeholder={isMl ? 'ഉദാ: അപ്പു, മീര...' : 'e.g. Appu, Meera...'}
               autoFocus={mode === 'create' || Boolean(initialRoomCode)}
               className="mt-1.5 min-h-[50px] w-full rounded-2xl border-2 border-[#1E2433]/25 bg-white px-4 py-3 text-base font-bold text-[#1E2433] outline-none transition focus:border-[#2E6F40]"
@@ -232,20 +253,24 @@ export function JoinCreateModal({
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (mode === 'create' && roomCreateCooldownSec > 0)}
             className="btn-tactile flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] py-3.5 font-display text-lg font-bold text-white transition hover:bg-[#255b34] disabled:opacity-60"
           >
             {submitting
               ? isMl
                 ? 'ഒരുങ്ങുന്നു...'
                 : 'Loading...'
-              : mode === 'join'
+              : mode === 'create' && roomCreateCooldownSec > 0
                 ? isMl
-                  ? 'കയറാം'
-                  : 'Join'
-                : isMl
-                  ? 'റൂം തുടങ്ങാം'
-                  : 'Create Room'}
+                  ? `കാത്തിരിക്കൂ (${roomCreateCooldownSec}s)`
+                  : `Wait ${roomCreateCooldownSec}s...`
+                : mode === 'join'
+                  ? isMl
+                    ? 'കയറാം'
+                    : 'Join'
+                  : isMl
+                    ? 'റൂം തുടങ്ങാം'
+                    : 'Create Room'}
             <ArrowRight className="h-5 w-5" />
           </button>
 
@@ -393,9 +418,11 @@ export function JoinCreateModal({
                   {tablePreset !== 'private' ? (
                     <input
                       type="text"
-                      maxLength={28}
+                      maxLength={MAX_CUSTOM_ROOM_TITLE_LENGTH}
                       value={roomTitle}
-                      onChange={(e) => setRoomTitle(e.target.value)}
+                      onChange={(e) =>
+                        setRoomTitle(sanitizeInputLive(e.target.value, MAX_CUSTOM_ROOM_TITLE_LENGTH))
+                      }
                       placeholder="Optional Room Name..."
                       className="min-h-[42px] w-full rounded-xl border border-[#1E2433]/20 bg-white px-3 text-xs font-semibold text-[#1E2433] outline-none"
                     />
@@ -405,8 +432,8 @@ export function JoinCreateModal({
                     <button
                       type="button"
                       onClick={handleQuick1v1}
-                      disabled={submitting}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-2.5 text-[11px] font-extrabold text-[#D95D39]"
+                      disabled={submitting || roomCreateCooldownSec > 0}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-[#D95D39]/40 bg-[#FCECE7] px-2.5 text-[11px] font-extrabold text-[#D95D39] disabled:opacity-55"
                     >
                       <Zap className="h-3 w-3 fill-current" />
                       {ui.quick1v1Match}

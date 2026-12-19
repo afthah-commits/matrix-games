@@ -1,7 +1,13 @@
 import { get, onValue, ref, remove, runTransaction, set } from 'firebase/database';
 import type { PublicRoomSummary, RoomState, SyncBackendMode } from '../types/room';
-import { isLocalRoomCode } from '../utils/roomCode';
-import { getFirebaseDatabase, isBrowserOffline, isFirebaseConfigured } from './firebaseConfig';
+import { isLocalRoomCode, isValidOnlineRoomCode, normalizeRoomCode } from '../utils/roomCode';
+import { sanitizePlayerName, sanitizeRoomTitle } from '../utils/sanitize';
+import {
+  ensureFirebaseAuth,
+  getFirebaseDatabase,
+  isBrowserOffline,
+  isFirebaseConfigured,
+} from './firebaseConfig';
 import { localRoomStore } from './localRoomStore';
 import { normalizeRoomState } from './roomNormalizer';
 
@@ -32,11 +38,13 @@ function toPublicSummary(room: RoomState): PublicRoomSummary | null {
   const players = Object.values(room.players || {});
   if (room.visibility !== 'public' || players.length === 0) return null;
   const host = room.players[room.hostId] ?? players[0];
+  const hostName = sanitizePlayerName(host?.name, 'Host');
+  const title = sanitizeRoomTitle(room.roomTitle, `${hostName}'s Bench`);
 
   return {
     code: room.code,
-    title: room.roomTitle?.trim() || `${host?.name || 'Friend'}'s Bench`,
-    hostName: host?.name || 'Host',
+    title,
+    hostName,
     hostAvatar: host?.avatar || 'chaya',
     gameId: room.gameId,
     playerCount: players.length,
@@ -358,8 +366,10 @@ class SyncEngine {
   }
 
   private async syncFirebasePublicEntry(room: RoomState) {
+    if (!isValidOnlineRoomCode(room.code)) return;
     const db = getFirebaseDatabase();
     if (!db) return;
+    await ensureFirebaseAuth();
     const summary = toPublicSummary(room);
     const pubRef = ref(db, `publicRooms/${room.code}`);
     if (summary) {
@@ -384,12 +394,17 @@ class SyncEngine {
     this.notifyLocalListeners(code, room);
   }
 
-  public async getRoom(code: string): Promise<RoomState | null> {
+  public async getRoom(rawCode: string): Promise<RoomState | null> {
+    const code = normalizeRoomCode(rawCode);
     if (isLocalRoomCode(code)) {
       return localRoomStore.getRoom(code);
     }
+    if (!isValidOnlineRoomCode(code)) {
+      return null;
+    }
     const db = getFirebaseDatabase();
     if (db) {
+      await ensureFirebaseAuth();
       const snap = await get(ref(db, `rooms/${code}`));
       return snap.exists() ? normalizeRoomState(snap.val() as RoomState) : null;
     }
@@ -398,17 +413,23 @@ class SyncEngine {
 
   public async createRoom(room: RoomState): Promise<void> {
     const normalized = stripUndefined(normalizeRoomState(room) ?? room);
-    if (isLocalRoomCode(normalized.code)) {
+    const code = normalizeRoomCode(normalized.code);
+    normalized.code = code;
+    if (isLocalRoomCode(code)) {
       localRoomStore.createRoom(normalized);
       return;
     }
+    if (!isValidOnlineRoomCode(code)) {
+      throw new Error('Invalid room code format');
+    }
     const db = getFirebaseDatabase();
     if (db) {
-      await set(ref(db, `rooms/${normalized.code}`), normalized);
+      await ensureFirebaseAuth();
+      await set(ref(db, `rooms/${code}`), normalized);
       await this.syncFirebasePublicEntry(normalized);
       return;
     }
-    this.writeLocalRoom(normalized.code, normalized);
+    this.writeLocalRoom(code, normalized);
   }
 
   public async deleteRoom(code: string): Promise<void> {
@@ -418,14 +439,19 @@ class SyncEngine {
   }
 
   public async mutateRoom<TGame = unknown>(
-    code: string,
+    rawCode: string,
     mutator: (current: RoomState<TGame>) => RoomState<TGame> | null
   ): Promise<RoomState<TGame> | null> {
+    const code = normalizeRoomCode(rawCode);
     if (isLocalRoomCode(code)) {
       return localRoomStore.mutateRoom<TGame>(code, mutator);
     }
+    if (!isValidOnlineRoomCode(code)) {
+      return null;
+    }
     const db = getFirebaseDatabase();
     if (db) {
+      await ensureFirebaseAuth();
       let resultRoom: RoomState<TGame> | null = null;
       await runTransaction(ref(db, `rooms/${code}`), (current) => {
         const normalizedCurrent = normalizeRoomState(current as RoomState<TGame> | null);
@@ -454,19 +480,40 @@ class SyncEngine {
   }
 
   public subscribeRoom(
-    code: string,
+    rawCode: string,
     callback: (room: RoomState | null) => void
   ): () => void {
+    const code = normalizeRoomCode(rawCode);
     if (isLocalRoomCode(code)) {
       return localRoomStore.subscribeRoom(code, callback);
     }
+    if (!isValidOnlineRoomCode(code)) {
+      callback(null);
+      return () => {};
+    }
     const db = getFirebaseDatabase();
     if (db) {
+      let active = true;
+      let unsub: (() => void) | null = null;
       const roomRef = ref(db, `rooms/${code}`);
-      const unsub = onValue(roomRef, (snap) => {
-        callback(snap.exists() ? normalizeRoomState(snap.val() as RoomState) : null);
+
+      void ensureFirebaseAuth().then(() => {
+        if (!active) return;
+        unsub = onValue(
+          roomRef,
+          (snap) => {
+            callback(snap.exists() ? normalizeRoomState(snap.val() as RoomState) : null);
+          },
+          () => {
+            // Ignore transient permission/network errors on teardown
+          }
+        );
       });
-      return () => unsub();
+
+      return () => {
+        active = false;
+        unsub?.();
+      };
     }
 
     let setForCode = this.listeners.get(code);
@@ -491,6 +538,7 @@ class SyncEngine {
   public async listPublicRooms(): Promise<PublicRoomSummary[]> {
     const db = getFirebaseDatabase();
     if (db) {
+      await ensureFirebaseAuth();
       const snap = await get(ref(db, 'publicRooms'));
       if (!snap.exists()) return [];
       const val = snap.val() as Record<string, PublicRoomSummary>;
@@ -505,16 +553,32 @@ class SyncEngine {
   ): () => void {
     const db = getFirebaseDatabase();
     if (db) {
+      let active = true;
+      let unsub: (() => void) | null = null;
       const pubRef = ref(db, 'publicRooms');
-      const unsub = onValue(pubRef, (snap) => {
-        if (!snap.exists()) {
-          callback([]);
-          return;
-        }
-        const val = snap.val() as Record<string, PublicRoomSummary>;
-        callback(Object.values(val).sort((a, b) => b.updatedAt - a.updatedAt));
+
+      void ensureFirebaseAuth().then(() => {
+        if (!active) return;
+        unsub = onValue(
+          pubRef,
+          (snap) => {
+            if (!snap.exists()) {
+              callback([]);
+              return;
+            }
+            const val = snap.val() as Record<string, PublicRoomSummary>;
+            callback(Object.values(val).sort((a, b) => b.updatedAt - a.updatedAt));
+          },
+          () => {
+            callback([]);
+          }
+        );
       });
-      return () => unsub();
+
+      return () => {
+        active = false;
+        unsub?.();
+      };
     }
 
     this.ensureSimulatedPublicRooms();

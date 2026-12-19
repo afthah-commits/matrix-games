@@ -17,6 +17,11 @@ import { AVATAR_OPTIONS } from '../utils/avatars';
 import { exitGameFullscreen, requestGameFullscreen } from '../utils/fullscreen';
 import { getUiText } from '../utils/i18n';
 import { normalizeRoomCode } from '../utils/roomCode';
+import {
+  MAX_PLAYER_NAME_LENGTH,
+  sanitizeInputLive,
+  sanitizePlayerName,
+} from '../utils/sanitize';
 
 export function RoomPage() {
   const { roomCode: rawParam } = useParams<{ roomCode: string }>();
@@ -169,7 +174,7 @@ export function RoomPage() {
   const handleInlineJoinSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (joiningSeat) return;
-    const clean = inlineName.trim() || 'ചങ്ങാതി';
+    const clean = sanitizePlayerName(inlineName, 'ചങ്ങാതി');
     setJoiningSeat(true);
     sound.playCatchSuccess();
     try {
@@ -249,11 +254,13 @@ export function RoomPage() {
               id="inline-join-name"
               data-testid="inline-join-name"
               type="text"
-              maxLength={18}
+              maxLength={MAX_PLAYER_NAME_LENGTH}
               required
               autoFocus
               value={inlineName}
-              onChange={(e) => setInlineName(e.target.value)}
+              onChange={(e) =>
+                setInlineName(sanitizeInputLive(e.target.value, MAX_PLAYER_NAME_LENGTH))
+              }
               placeholder="ഉദാ: റാഫി / Rafi"
               className="mt-1 min-h-[46px] w-full rounded-2xl border-2 border-[#1E2433]/20 bg-[#FAF7F0] px-3.5 text-sm font-bold text-[#1E2433] outline-none focus:border-[#2E6F40] focus:bg-white"
             />

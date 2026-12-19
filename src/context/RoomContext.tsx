@@ -28,17 +28,44 @@ import {
   generateLocalRoomCode,
   generateRoomCode,
   isLocalRoomCode,
+  isValidOnlineRoomCode,
   normalizeRoomCode,
 } from '../utils/roomCode';
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  sanitizeChatText,
+  sanitizePlayerName,
+  sanitizeRoomTitle,
+} from '../utils/sanitize';
 import { awardMatrixCoins, recordRecentlyPlayed } from '../services/communityService';
 
 const PROFILE_STORAGE_KEY = 'matrixgames_player_profile_v1';
+const ROOM_CREATE_COOLDOWN_KEY = 'matrixgames_last_room_created_at_v1';
+const ROOM_CREATE_COOLDOWN_MS = 10_000;
 const ROOM_SESSION_KEYS = [
   'matrixgames_active_room_v1',
   'matrixgames_last_room_v1',
   'matrixgames_room_session',
 ];
 const MAX_PLAYERS = 8;
+
+function readLastRoomCreatedAt(): number {
+  try {
+    const raw = localStorage.getItem(ROOM_CREATE_COOLDOWN_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastRoomCreatedAt(ts: number) {
+  try {
+    localStorage.setItem(ROOM_CREATE_COOLDOWN_KEY, String(ts));
+  } catch {
+    // Ignore storage issues
+  }
+}
 
 function clearSavedRoomSession() {
   try {
@@ -63,9 +90,14 @@ function loadSavedProfile(): PlayerProfile {
     const raw = sessionStorage.getItem(PROFILE_STORAGE_KEY) || localStorage.getItem(PROFILE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PlayerProfile;
-      if (parsed?.id && parsed?.name) return parsed;
+      if (parsed?.id && parsed?.name) {
+        const clean = sanitizePlayerName(parsed.name, '');
+        if (clean) {
+          return { ...parsed, name: clean };
+        }
+      }
     }
-    const savedName = localStorage.getItem('matrix_player_name')?.trim() || '';
+    const savedName = sanitizePlayerName(localStorage.getItem('matrix_player_name'), '');
     const savedAvatar = (localStorage.getItem('matrix_player_avatar') as AvatarId | null) || 'mundu';
     if (savedName) {
       return { id: createUid(), name: savedName, avatar: savedAvatar };
@@ -89,6 +121,7 @@ interface RoomContextValue {
   isHost: boolean;
   isOnline: boolean;
   syncMode: SyncBackendMode;
+  roomCreateCooldownSec: number;
   error: string | null;
   clearError: () => void;
   createRoom: (
@@ -137,8 +170,28 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => !isBrowserOffline());
+  const [roomCreateCooldownSec, setRoomCreateCooldownSec] = useState<number>(() => {
+    const remaining = ROOM_CREATE_COOLDOWN_MS - (Date.now() - readLastRoomCreatedAt());
+    return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
+  });
+  const lastCreateRef = useRef<number>(readLastRoomCreatedAt());
+  const creatingRoomRef = useRef<boolean>(false);
   const roomUnsubRef = useRef<(() => void) | null>(null);
   const syncMode: SyncBackendMode = !isOnline ? 'local-broadcast' : syncEngine.getMode();
+
+  useEffect(() => {
+    if (roomCreateCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      const lastTs = Math.max(lastCreateRef.current, readLastRoomCreatedAt());
+      const remaining = ROOM_CREATE_COOLDOWN_MS - (Date.now() - lastTs);
+      if (remaining <= 0) {
+        setRoomCreateCooldownSec(0);
+      } else {
+        setRoomCreateCooldownSec(Math.ceil(remaining / 1000));
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [roomCreateCooldownSec]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -153,7 +206,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback((name: string, avatar: AvatarId): PlayerProfile => {
-    const trimmed = name.trim().slice(0, 18) || 'Guest';
+    const trimmed = sanitizePlayerName(name, 'Guest');
     const next: PlayerProfile = {
       id: profile.id || createUid(),
       name: trimmed,
@@ -238,62 +291,92 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       maxPlayers = MAX_PLAYERS
     ): Promise<string> => {
       setError(null);
-      const activeProfile = overrideProfile ?? profile;
-      const cleanName = activeProfile.name.trim() || 'Player 1';
-
-      const offline = isBrowserOffline();
-      let code = offline ? generateLocalRoomCode() : generateRoomCode();
-      for (let i = 0; i < 4; i += 1) {
-        const existing = await syncEngine.getRoom(code);
-        if (!existing) break;
-        code = offline ? generateLocalRoomCode() : generateRoomCode();
+      if (creatingRoomRef.current) {
+        return '';
       }
 
-      const now = Date.now();
-      const hostPlayer: Player = {
-        id: activeProfile.id,
-        name: cleanName,
-        avatar: activeProfile.avatar,
-        isHost: true,
-        score: 0,
-        roundScores: [],
-        connected: true,
-        joinedAt: now,
-      };
+      const lastCreatedAt = Math.max(lastCreateRef.current, readLastRoomCreatedAt());
+      const elapsed = Date.now() - lastCreatedAt;
+      if (elapsed < ROOM_CREATE_COOLDOWN_MS) {
+        const waitSec = Math.max(1, Math.ceil((ROOM_CREATE_COOLDOWN_MS - elapsed) / 1000));
+        setRoomCreateCooldownSec(waitSec);
+        setError(`Please wait ${waitSec}s before creating another room.`);
+        return '';
+      }
 
-      const initialRoom: RoomState = {
-        code,
-        visibility,
-        roomTitle: roomTitle?.trim() || `${cleanName}'s Bench`,
-        maxPlayers,
-        hostId: activeProfile.id,
-        gameId,
-        status: 'lobby',
-        players: {
-          [activeProfile.id]: hostPlayer,
-        },
-        kickedIds: [],
-        reactions: [],
-        chat: [
-          {
-            id: createUid(),
-            playerId: 'system',
-            playerName: 'Matrix Games',
-            avatar: 'coconut',
-            text: `${cleanName} opened a ${visibility} Matrix Games table! Share code ${code} with friends.`,
-            createdAt: now,
-            system: true,
+      creatingRoomRef.current = true;
+      const attemptTs = Date.now();
+      lastCreateRef.current = attemptTs;
+      writeLastRoomCreatedAt(attemptTs);
+      setRoomCreateCooldownSec(Math.ceil(ROOM_CREATE_COOLDOWN_MS / 1000));
+
+      try {
+        const activeProfile = overrideProfile ?? profile;
+        const cleanName = sanitizePlayerName(activeProfile.name, 'Player 1');
+        const cleanTitle = sanitizeRoomTitle(roomTitle, `${cleanName}'s Bench`);
+
+        const offline = isBrowserOffline();
+        let code = offline ? generateLocalRoomCode() : generateRoomCode();
+        for (let i = 0; i < 4; i += 1) {
+          const existing = await syncEngine.getRoom(code);
+          if (!existing) break;
+          code = offline ? generateLocalRoomCode() : generateRoomCode();
+        }
+
+        const now = Date.now();
+        const hostPlayer: Player = {
+          id: activeProfile.id,
+          name: cleanName,
+          avatar: activeProfile.avatar,
+          isHost: true,
+          score: 0,
+          roundScores: [],
+          connected: true,
+          joinedAt: now,
+        };
+
+        const initialRoom: RoomState = {
+          code,
+          visibility,
+          roomTitle: cleanTitle,
+          maxPlayers,
+          hostId: activeProfile.id,
+          gameId,
+          status: 'lobby',
+          players: {
+            [activeProfile.id]: hostPlayer,
           },
-        ],
-        gameState: null,
-        createdAt: now,
-        updatedAt: now,
-      };
+          kickedIds: [],
+          reactions: [],
+          chat: [
+            {
+              id: createUid(),
+              playerId: 'system',
+              playerName: 'Matrix Games',
+              avatar: 'coconut',
+              text: `${cleanName} opened a ${visibility} table! Share code ${code}.`.slice(
+                0,
+                MAX_CHAT_MESSAGE_LENGTH
+              ),
+              createdAt: now,
+              system: true,
+            },
+          ],
+          gameState: null,
+          createdAt: now,
+          updatedAt: now,
+        };
 
-      await syncEngine.createRoom(initialRoom);
-      setActiveCode(code);
-      setRoom(initialRoom);
-      return code;
+        await syncEngine.createRoom(initialRoom);
+        setActiveCode(code);
+        setRoom(initialRoom);
+        return code;
+      } catch {
+        setError('Could not create room right now. Please try again shortly.');
+        return '';
+      } finally {
+        creatingRoomRef.current = false;
+      }
     },
     [profile]
   );
@@ -310,7 +393,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     ): Promise<string> => {
       setError(null);
       const activeProfile = overrideProfile ?? profile;
-      const cleanName = activeProfile.name.trim() || 'Player 1';
+      const cleanName = sanitizePlayerName(activeProfile.name, 'Player 1');
 
       let code = generateLocalRoomCode();
       for (let i = 0; i < 4; i += 1) {
@@ -363,7 +446,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       const initialRoom: RoomState = {
         code,
         visibility: 'private',
-        roomTitle: `${cleanName} vs AI`,
+        roomTitle: sanitizeRoomTitle(`${cleanName} vs AI`, 'Solo vs AI'),
         maxPlayers: orderedPlayers.length,
         hostId: activeProfile.id,
         gameId,
@@ -377,7 +460,10 @@ export function RoomProvider({ children }: { children: ReactNode }) {
             playerId: 'system',
             playerName: 'Matrix Games',
             avatar: 'coconut',
-            text: `${cleanName} started a Solo vs AI match (${count} AI Bot${count === 1 ? '' : 's'})!`,
+            text: `${cleanName} started Solo vs AI (${count} Bot${count === 1 ? '' : 's'})!`.slice(
+              0,
+              MAX_CHAT_MESSAGE_LENGTH
+            ),
             createdAt: now,
             system: true,
           },
@@ -417,7 +503,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
           if (Object.keys(players).length >= 2 && !players[activeProfile.id]) {
             return null;
           }
-          const cleanName = activeProfile.name.trim() || 'Challenger';
+          const cleanName = sanitizePlayerName(activeProfile.name, 'Challenger');
           const currentHost = players[curr.hostId];
           const promote = Boolean(currentHost?.isBot);
           if (promote && currentHost) {
@@ -445,12 +531,12 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       }
 
       const fallbackGame = gameId === 'any' ? 'carrom-duel' : gameId;
-      const cleanName = activeProfile.name.trim() || 'Player 1';
+      const cleanName = sanitizePlayerName(activeProfile.name, 'Player 1');
       const code = await createRoom(
         fallbackGame,
         activeProfile,
         'public',
-        `${cleanName} — 1v1 Duel ⚡`,
+        sanitizeRoomTitle(`${cleanName} — 1v1 Duel ⚡`, '1v1 Duel ⚡'),
         2
       );
       return { code, matched: false };
@@ -462,7 +548,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     async (rawCode: string, overrideProfile?: PlayerProfile): Promise<boolean> => {
       setError(null);
       const code = normalizeRoomCode(rawCode);
-      if (code.length < 4) {
+      if (!isLocalRoomCode(code) && !isValidOnlineRoomCode(code)) {
         setError('Enter a valid 5-character room code (e.g. KRL88).');
         return false;
       }
@@ -491,7 +577,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
-      const cleanName = activeProfile.name.trim() || `Friend ${playerCount + 1}`;
+      const cleanName = sanitizePlayerName(activeProfile.name, `Friend ${playerCount + 1}`);
       const now = Date.now();
 
       await syncEngine.mutateRoom(code, (curr) => {
@@ -532,9 +618,10 @@ export function RoomProvider({ children }: { children: ReactNode }) {
             playerId: 'system',
             playerName: 'Matrix Games',
             avatar: activeProfile.avatar,
-            text: promoteToHost
+            text: (promoteToHost
               ? `${cleanName} joined and took over as Room Host!`
-              : `${cleanName} joined the table!`,
+              : `${cleanName} joined the table!`
+            ).slice(0, MAX_CHAT_MESSAGE_LENGTH),
             createdAt: now,
             system: true,
           });
@@ -738,7 +825,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
       const reaction: ReactionEvent = {
         id: createUid(),
         playerId: profile.id,
-        playerName: sender?.name || profile.name || 'Friend',
+        playerName: sanitizePlayerName(sender?.name || profile.name, 'Friend'),
         avatar: sender?.avatar || profile.avatar,
         label,
         emoji,
@@ -755,14 +842,14 @@ export function RoomProvider({ children }: { children: ReactNode }) {
 
   const sendChatMessage = useCallback(
     async (text: string, asPlayer?: Player) => {
-      const clean = text.trim().slice(0, 140);
+      const clean = sanitizeChatText(text);
       if (!clean || !activeCode || !room) return;
 
       const sender = asPlayer ?? room.players?.[profile.id];
       const msg: ChatMessage = {
         id: createUid(),
         playerId: sender?.id || profile.id,
-        playerName: sender?.name || profile.name || 'Friend',
+        playerName: sanitizePlayerName(sender?.name || profile.name, 'Friend'),
         avatar: sender?.avatar || profile.avatar,
         text: clean,
         createdAt: Date.now(),
@@ -889,6 +976,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     isHost,
     isOnline,
     syncMode,
+    roomCreateCooldownSec,
     error,
     clearError,
     createRoom,

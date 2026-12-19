@@ -15,7 +15,14 @@ interface PlayWithAiModalProps {
 }
 
 export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalProps) {
-  const { profile, updateProfile, createAiMatchRoom, createRoom, isOnline } = useRoom();
+  const {
+    profile,
+    updateProfile,
+    createAiMatchRoom,
+    createRoom,
+    isOnline,
+    roomCreateCooldownSec,
+  } = useRoom();
   const { settings } = useSettings();
   const { sound } = useSound();
   const [starting, setStarting] = useState<'ai' | 'friends' | null>(null);
@@ -69,7 +76,7 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
   };
 
   const handleFriendsLaunch = async () => {
-    if (starting || !isOnline) return;
+    if (starting || !isOnline || roomCreateCooldownSec > 0) return;
     requestGameFullscreen();
     setStarting('friends');
     sound.playPop();
@@ -78,7 +85,9 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
         ? profile
         : updateProfile('Player 1', profile.avatar || 'mundu');
       const code = await createRoom(registryGame.id, updated, 'private');
-      onLaunched(code);
+      if (code) {
+        onLaunched(code);
+      }
     } finally {
       setStarting(null);
     }
@@ -190,11 +199,11 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
 
           <button
             type="button"
-            disabled={starting !== null || !isOnline}
+            disabled={starting !== null || !isOnline || roomCreateCooldownSec > 0}
             data-open-friends-room="true"
             onClick={() => void handleFriendsLaunch()}
             className={`btn-tactile flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E2433] px-4 font-display text-sm font-bold ${
-              isOnline
+              isOnline && roomCreateCooldownSec === 0
                 ? 'bg-[#E7F0FA] text-[#1D4E89] hover:bg-[#d8e7f8]'
                 : 'cursor-not-allowed bg-[#FAF7F0] text-[#1E2433]/45 opacity-70'
             }`}
@@ -207,9 +216,11 @@ export function PlayWithAiModal({ game, onClose, onLaunched }: PlayWithAiModalPr
             <span>
               {starting === 'friends'
                 ? 'റൂം തയ്യാറാക്കുന്നു...'
-                : isOnline
-                  ? '👥 കൂട്ടുകാരോടൊപ്പം (Friends Room)'
-                  : '👥 കൂട്ടുകാരോടൊപ്പം (ഓൺലൈൻ മാത്രം)'}
+                : roomCreateCooldownSec > 0
+                  ? `കാത്തിരിക്കൂ (${roomCreateCooldownSec}s)`
+                  : isOnline
+                    ? '👥 കൂട്ടുകാരോടൊപ്പം (Friends Room)'
+                    : '👥 കൂട്ടുകാരോടൊപ്പം (ഓൺലൈൻ മാത്രം)'}
             </span>
           </button>
         </div>

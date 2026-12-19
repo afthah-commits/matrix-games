@@ -1,6 +1,7 @@
 import { get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import type { AvatarId } from '../types/room';
-import { getFirebaseDatabase } from './firebaseConfig';
+import { MAX_BUG_NOTE_LENGTH, sanitizeInputLive, sanitizePlayerName } from '../utils/sanitize';
+import { ensureFirebaseAuth, getFirebaseDatabase } from './firebaseConfig';
 
 const VISITOR_LOGGED_KEY = 'matrix_visitor_logged_v1';
 const LOCAL_VISITORS_KEY = 'matrix_local_visitors_v1';
@@ -92,7 +93,7 @@ export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise
   }
 
   const entry: Omit<VisitorRecord, 'id'> = {
-    name: name.trim() || 'Player',
+    name: sanitizePlayerName(name, 'Player'),
     avatar,
     timestamp: Date.now(),
     device: detectDeviceSummary(),
@@ -101,6 +102,7 @@ export async function recordVisitorOnce(name: string, avatar: AvatarId): Promise
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const node = push(ref(db, 'visitors'));
       await set(node, entry);
       return;
@@ -121,6 +123,7 @@ export async function listVisitors(): Promise<VisitorRecord[]> {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const snap = await get(ref(db, 'visitors'));
       if (!snap.exists()) return [];
       const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
@@ -137,19 +140,33 @@ export async function listVisitors(): Promise<VisitorRecord[]> {
 export function subscribeVisitors(callback: (visitors: VisitorRecord[]) => void): () => void {
   const db = getFirebaseDatabase();
   if (db) {
-    const unsub = onValue(ref(db, 'visitors'), (snap) => {
-      if (!snap.exists()) {
-        callback([]);
-        return;
-      }
-      const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
-      callback(
-        Object.entries(val)
-          .map(([id, item]) => ({ id, ...item }))
-          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void ensureFirebaseAuth().then(() => {
+      if (!active) return;
+      unsub = onValue(
+        ref(db, 'visitors'),
+        (snap) => {
+          if (!snap.exists()) {
+            callback([]);
+            return;
+          }
+          const val = snap.val() as Record<string, Omit<VisitorRecord, 'id'>>;
+          callback(
+            Object.entries(val)
+              .map(([id, item]) => ({ id, ...item }))
+              .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+          );
+        },
+        () => {
+          callback([]);
+        }
       );
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub?.();
+    };
   }
 
   const emitLocal = () => callback(readLocalJson<VisitorRecord[]>(LOCAL_VISITORS_KEY, []));
@@ -178,11 +195,11 @@ export async function submitBugReport(payload: {
   reporterName: string;
 }): Promise<BugReportRecord> {
   const base: Omit<BugReportRecord, 'id'> = {
-    gameId: payload.gameId,
-    gameTitle: payload.gameTitle,
-    category: payload.category,
-    note: payload.note.trim(),
-    reporterName: payload.reporterName.trim() || 'Anonymous',
+    gameId: sanitizeInputLive(payload.gameId, 50).trim() || 'general',
+    gameTitle: sanitizeInputLive(payload.gameTitle, 80).trim() || 'General',
+    category: sanitizeInputLive(payload.category, 50).trim() || 'Other',
+    note: sanitizeInputLive(payload.note, MAX_BUG_NOTE_LENGTH).trim(),
+    reporterName: sanitizePlayerName(payload.reporterName, 'Anonymous'),
     status: 'open',
     createdAt: Date.now(),
   };
@@ -190,6 +207,7 @@ export async function submitBugReport(payload: {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const node = push(ref(db, 'bugReports'));
       await set(node, base);
       return { id: node.key || `bug_${Date.now()}`, ...base };
@@ -212,6 +230,7 @@ export async function listBugReports(): Promise<BugReportRecord[]> {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const snap = await get(ref(db, 'bugReports'));
       if (!snap.exists()) return [];
       const val = snap.val() as Record<string, Omit<BugReportRecord, 'id'>>;
@@ -228,19 +247,33 @@ export async function listBugReports(): Promise<BugReportRecord[]> {
 export function subscribeBugReports(callback: (bugs: BugReportRecord[]) => void): () => void {
   const db = getFirebaseDatabase();
   if (db) {
-    const unsub = onValue(ref(db, 'bugReports'), (snap) => {
-      if (!snap.exists()) {
-        callback([]);
-        return;
-      }
-      const val = snap.val() as Record<string, Omit<BugReportRecord, 'id'>>;
-      callback(
-        Object.entries(val)
-          .map(([id, item]) => ({ id, ...item }))
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void ensureFirebaseAuth().then(() => {
+      if (!active) return;
+      unsub = onValue(
+        ref(db, 'bugReports'),
+        (snap) => {
+          if (!snap.exists()) {
+            callback([]);
+            return;
+          }
+          const val = snap.val() as Record<string, Omit<BugReportRecord, 'id'>>;
+          callback(
+            Object.entries(val)
+              .map(([id, item]) => ({ id, ...item }))
+              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+          );
+        },
+        () => {
+          callback([]);
+        }
       );
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub?.();
+    };
   }
 
   const emitLocal = () => callback(readLocalJson<BugReportRecord[]>(LOCAL_BUGS_KEY, []));
@@ -265,6 +298,7 @@ export async function markBugReportFixed(id: string): Promise<void> {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       await update(ref(db, `bugReports/${id}`), { status: 'fixed' });
       return;
     } catch {
@@ -283,6 +317,7 @@ export async function deleteBugReport(id: string): Promise<void> {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       await remove(ref(db, `bugReports/${id}`));
       return;
     } catch {
@@ -300,16 +335,30 @@ export async function deleteBugReport(id: string): Promise<void> {
 export function startPresenceTracking(sessionId: string): () => void {
   const db = getFirebaseDatabase();
   if (db) {
+    let active = true;
+    let unsub: (() => void) | null = null;
     const connRef = ref(db, '.info/connected');
     const presenceRef = ref(db, `presence/${sessionId}`);
-    const unsub = onValue(connRef, (snap) => {
-      if (snap.val() === true) {
-        void onDisconnect(presenceRef).remove();
-        void set(presenceRef, { connectedAt: serverTimestamp() });
-      }
+
+    void ensureFirebaseAuth().then((user) => {
+      if (!active || !user) return;
+      unsub = onValue(
+        connRef,
+        (snap) => {
+          if (snap.val() === true) {
+            void onDisconnect(presenceRef).remove();
+            void set(presenceRef, { connectedAt: serverTimestamp() });
+          }
+        },
+        () => {
+          // Ignore transient permission errors
+        }
+      );
     });
+
     return () => {
-      unsub();
+      active = false;
+      unsub?.();
       void remove(presenceRef).catch(() => {});
     };
   }
@@ -345,15 +394,29 @@ export function startPresenceTracking(sessionId: string): () => void {
 export function subscribePresenceCount(callback: (count: number) => void): () => void {
   const db = getFirebaseDatabase();
   if (db) {
-    const unsub = onValue(ref(db, 'presence'), (snap) => {
-      if (!snap.exists()) {
-        callback(1);
-        return;
-      }
-      const val = snap.val() as Record<string, unknown>;
-      callback(Math.max(1, Object.keys(val).length));
+    let active = true;
+    let unsub: (() => void) | null = null;
+    void ensureFirebaseAuth().then((user) => {
+      if (!active || !user) return;
+      unsub = onValue(
+        ref(db, 'presence'),
+        (snap) => {
+          if (!snap.exists()) {
+            callback(1);
+            return;
+          }
+          const val = snap.val() as Record<string, unknown>;
+          callback(Math.max(1, Object.keys(val).length));
+        },
+        () => {
+          callback(1);
+        }
+      );
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub?.();
+    };
   }
 
   const emitLocal = () => {
@@ -384,11 +447,25 @@ export function subscribeAnnouncement(
 ): () => void {
   const db = getFirebaseDatabase();
   if (db) {
+    let active = true;
+    let unsub: (() => void) | null = null;
     const annRef = ref(db, 'announcement');
-    const unsub = onValue(annRef, (snap) => {
-      callback(snap.exists() ? (snap.val() as AnnouncementRecord) : null);
+    void ensureFirebaseAuth().then((user) => {
+      if (!active || !user) return;
+      unsub = onValue(
+        annRef,
+        (snap) => {
+          callback(snap.exists() ? (snap.val() as AnnouncementRecord) : null);
+        },
+        () => {
+          callback(null);
+        }
+      );
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub?.();
+    };
   }
 
   callback(readLocalJson<AnnouncementRecord | null>(LOCAL_ANNOUNCEMENT_KEY, null));
@@ -404,12 +481,13 @@ export function subscribeAnnouncement(
 }
 
 export async function publishAnnouncement(text: string | null): Promise<void> {
-  const clean = text?.trim() || '';
+  const clean = sanitizeInputLive(text || '', 140).trim();
   const payload: AnnouncementRecord | null = clean ? { text: clean, updatedAt: Date.now() } : null;
 
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       if (payload) await set(ref(db, 'announcement'), payload);
       else await remove(ref(db, 'announcement'));
       return;
@@ -450,15 +528,17 @@ export async function awardMatrixCoins(
     // Ignore storage issues
   }
 
+  const safeName = sanitizePlayerName(name, 'Player');
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const lbRef = ref(db, `leaderboard/${playerId}`);
       const snap = await get(lbRef);
       const prev = snap.exists() ? (snap.val() as Partial<LeaderboardEntry>) : {};
       await set(lbRef, {
         id: playerId,
-        name,
+        name: safeName,
         avatar,
         coins: nextCoins,
         wins: (prev.wins ?? 0) + (delta >= 50 ? 1 : 0),
@@ -474,7 +554,7 @@ export async function awardMatrixCoins(
   const prev = list[playerId];
   list[playerId] = {
     id: playerId,
-    name,
+    name: safeName,
     avatar,
     coins: nextCoins,
     wins: (prev?.wins ?? 0) + (delta >= 50 ? 1 : 0),
@@ -488,6 +568,7 @@ export async function listLeaderboardTop10(): Promise<LeaderboardEntry[]> {
   const db = getFirebaseDatabase();
   if (db) {
     try {
+      await ensureFirebaseAuth();
       const snap = await get(ref(db, 'leaderboard'));
       if (!snap.exists()) return [];
       const val = snap.val() as Record<string, LeaderboardEntry>;

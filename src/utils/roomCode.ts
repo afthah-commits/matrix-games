@@ -39,13 +39,20 @@ export function generateRoomCode(): string {
   return code;
 }
 
+const ONLINE_ROOM_CODE_REGEX = /^[A-Z0-9]{4,8}$/;
+
+export function isValidOnlineRoomCode(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return ONLINE_ROOM_CODE_REGEX.test(raw.trim().toUpperCase());
+}
+
 export function normalizeRoomCode(raw: string): string {
   const trimmed = raw.toUpperCase().trim();
   if (trimmed.startsWith('LOCAL-')) {
     const suffix = trimmed.slice(6).replace(/[^A-Z0-9]/g, '').slice(0, 6);
     return `LOCAL-${suffix}`;
   }
-  return trimmed.replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  return trimmed.replace(/[^A-Z0-9]/g, '').slice(0, 8);
 }
 
 export function buildInviteUrl(roomCode: string): string {
