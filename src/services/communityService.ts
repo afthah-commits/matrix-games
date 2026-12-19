@@ -97,6 +97,13 @@ function writeLocalJson(key: string, value: unknown) {
   }
 }
 
+function isAdminRouteActive(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.location.pathname.toLowerCase().startsWith('/admin')
+  );
+}
+
 function getCoarseDeviceSummary(): string {
   if (typeof navigator === 'undefined') return 'Unknown';
   const ua = navigator.userAgent || '';
@@ -299,6 +306,7 @@ export async function syncVisitorIdentity(
   name?: string,
   avatar?: AvatarId
 ): Promise<void> {
+  if (isAdminRouteActive()) return;
   const cleanName = name ? sanitizePlayerName(name, 'Player') : undefined;
   const now = Date.now();
   const countVisitIfNew = Boolean(cleanName) && shouldCountNewSession();
@@ -377,6 +385,7 @@ export async function trackVisitorGameActivity(
   gameId: string | null,
   incrementPlayCount = false
 ): Promise<void> {
+  if (isAdminRouteActive()) return;
   const cleanGameId = gameId ? sanitizeInputLive(gameId, 50).trim() || null : null;
   if (!cleanGameId && !incrementPlayCount) {
     // Do not write a brand-new visitor record on idle hub navigation before engagement gate
@@ -448,7 +457,7 @@ export async function trackVisitorGameActivity(
  * - Increments `totalTimeSeconds` strictly while `document.visibilityState === 'visible'`
  */
 export function startVisitorEngagementTracking(): () => void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || isAdminRouteActive()) {
     return () => {};
   }
 
@@ -875,6 +884,9 @@ export async function deleteBugReport(id: string): Promise<void> {
 }
 
 export function startPresenceTracking(sessionId: string): () => void {
+  if (isAdminRouteActive()) {
+    return () => {};
+  }
   const db = getFirebaseDatabase();
   if (db) {
     let active = true;
