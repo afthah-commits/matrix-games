@@ -484,10 +484,10 @@ export function DominoesGame(_props: GameComponentProps) {
               </div>
             </div>
 
-            {/* Domino Snake Multi-Row Wrap Tray (Zero Horizontal Scroll) */}
+            {/* Unbroken Connected Domino Snake Layout (Auto-Fit, Zero Scroll) */}
             <div
               ref={chainTrayRef}
-              className={`flex min-h-[104px] w-full flex-col justify-center gap-1.5 overflow-hidden rounded-2xl border p-2.5 shadow-inner sm:min-h-[126px] sm:p-3.5 ${tableBgClass}`}
+              className={`flex min-h-[112px] w-full items-center justify-center overflow-hidden rounded-2xl border p-2.5 shadow-inner sm:min-h-[136px] sm:p-3.5 ${tableBgClass}`}
             >
               {chain.length === 0 ? (
                 <div className="mx-auto text-center">
@@ -500,100 +500,160 @@ export function DominoesGame(_props: GameComponentProps) {
                 </div>
               ) : (() => {
                 const isNarrow = trayWidth < 500;
-                const cols = isNarrow
-                  ? chain.length > 10
-                    ? 6
-                    : 5
-                  : chain.length > 16
-                    ? 9
-                    : 8;
-                const zoomFactor =
-                  chain.length <= 10 ? 1 : chain.length <= 18 ? 0.88 : 0.78;
-                const usableW = Math.max(220, trayWidth - 24);
-                const rawUnit = Math.floor(
-                  ((usableW - (cols - 1) * 4) / (cols * 2)) * zoomFactor
-                );
-                const unit = Math.max(15, Math.min(28, rawUnit));
-                const rows: Array<{
-                  rowIndex: number;
-                  reversed: boolean;
-                  items: Array<{ tile: (typeof chain)[number]; chainIdx: number }>;
-                }> = [];
+                const maxWidthUnits = isNarrow ? 10.5 : 15.5;
+                const DOUBLE_W = 0.9;
+                const DOUBLE_H = 1.7;
 
-                for (let start = 0; start < chain.length; start += cols) {
-                  const rowIndex = Math.floor(start / cols);
-                  const reversed = rowIndex % 2 === 1;
-                  const slice = chain
-                    .slice(start, start + cols)
-                    .map((tile, offset) => ({ tile, chainIdx: start + offset }));
-                  rows.push({
-                    rowIndex,
-                    reversed,
-                    items: reversed ? [...slice].reverse() : slice,
-                  });
-                }
+                type PlacedLayoutTile = {
+                  tile: (typeof chain)[number];
+                  chainIdx: number;
+                  x: number;
+                  y: number;
+                  w: number;
+                  h: number;
+                  isVertical: boolean;
+                  firstVal: number;
+                  secondVal: number;
+                };
+
+                const placed: PlacedLayoutTile[] = [];
+                let dir: 'R' | 'L' = 'R';
+                let rowTopY = 0;
+                let curX = 0;
+                let prevBottom = 1;
+
+                chain.forEach((tile, chainIdx) => {
+                  const isDouble = tile.isDouble;
+                  const horizW = isDouble ? DOUBLE_W : 2;
+                  const shouldTurn =
+                    chainIdx > 0 &&
+                    (dir === 'R'
+                      ? curX + horizW > maxWidthUnits
+                      : curX - horizW < 0);
+
+                  if (shouldTurn) {
+                    const turnX = dir === 'R' ? curX - 1 : curX;
+                    const turnY = prevBottom;
+                    placed.push({
+                      tile,
+                      chainIdx,
+                      x: turnX,
+                      y: turnY,
+                      w: 1,
+                      h: 2,
+                      isVertical: true,
+                      firstVal: tile.left,
+                      secondVal: tile.right,
+                    });
+                    rowTopY = turnY + 1;
+                    prevBottom = turnY + 2;
+                    if (dir === 'R') {
+                      dir = 'L';
+                      curX = turnX;
+                    } else {
+                      dir = 'R';
+                      curX = turnX + 1;
+                    }
+                    return;
+                  }
+
+                  if (isDouble) {
+                    const x = dir === 'R' ? curX : curX - DOUBLE_W;
+                    const y = rowTopY + 0.5 - DOUBLE_H / 2;
+                    placed.push({
+                      tile,
+                      chainIdx,
+                      x,
+                      y,
+                      w: DOUBLE_W,
+                      h: DOUBLE_H,
+                      isVertical: true,
+                      firstVal: tile.left,
+                      secondVal: tile.right,
+                    });
+                    curX = dir === 'R' ? curX + DOUBLE_W : curX - DOUBLE_W;
+                    prevBottom = y + DOUBLE_H;
+                  } else {
+                    const x = dir === 'R' ? curX : curX - 2;
+                    const y = rowTopY;
+                    placed.push({
+                      tile,
+                      chainIdx,
+                      x,
+                      y,
+                      w: 2,
+                      h: 1,
+                      isVertical: false,
+                      firstVal: dir === 'L' ? tile.right : tile.left,
+                      secondVal: dir === 'L' ? tile.left : tile.right,
+                    });
+                    curX = dir === 'R' ? curX + 2 : curX - 2;
+                    prevBottom = y + 1;
+                  }
+                });
+
+                const minX = Math.min(...placed.map((p) => p.x));
+                const maxX = Math.max(...placed.map((p) => p.x + p.w));
+                const minY = Math.min(...placed.map((p) => p.y));
+                const maxY = Math.max(...placed.map((p) => p.y + p.h));
+                const totalUnitsW = Math.max(1, maxX - minX);
+                const totalUnitsH = Math.max(1, maxY - minY);
+
+                const availW = Math.max(220, trayWidth - 24);
+                const maxBoardH = isNarrow ? 220 : 280;
+                const unit = Math.max(
+                  13,
+                  Math.min(
+                    28,
+                    Math.floor(Math.min(availW / totalUnitsW, maxBoardH / totalUnitsH))
+                  )
+                );
+
+                const canvasW = Math.round(totalUnitsW * unit);
+                const canvasH = Math.round(totalUnitsH * unit);
 
                 return (
-                  <div className="flex w-full flex-col gap-1.5">
-                    {rows.map((row) => (
-                      <div key={row.rowIndex} className="flex flex-col gap-1">
-                        <div
-                          className={`flex w-full items-center gap-1 ${
-                            row.reversed ? 'justify-end' : 'justify-start'
-                          }`}
-                        >
-                          {row.items.map(({ tile, chainIdx }) => {
-                            const isLeftOpen = chainIdx === 0;
-                            const isRightOpen = chainIdx === chain.length - 1;
-                            const endRing = isLeftOpen
-                              ? 'ring-2 ring-[#1E3A5F]/65 border-[#1E3A5F]'
-                              : isRightOpen
-                                ? 'ring-2 ring-[#2E6F40]/65 border-[#2E6F40]'
-                                : 'border-[#1E3A5F]/45';
-                            const firstVal = row.reversed ? tile.right : tile.left;
-                            const secondVal = row.reversed ? tile.left : tile.right;
+                  <div
+                    className="relative mx-auto shrink-0"
+                    style={{ width: canvasW, height: canvasH }}
+                  >
+                    {placed.map((p) => {
+                      const isLeftOpen = p.chainIdx === 0;
+                      const isRightOpen = p.chainIdx === chain.length - 1;
+                      const endRing = isLeftOpen
+                        ? 'z-10 border-[#1E3A5F] ring-2 ring-[#1E3A5F]/65'
+                        : isRightOpen
+                          ? 'z-10 border-[#2E6F40] ring-2 ring-[#2E6F40]/65'
+                          : 'border-[#1E3A5F]/50';
 
-                            return tile.isDouble ? (
-                              <div
-                                key={`${tile.id}-${chainIdx}`}
-                                style={{ width: unit, height: unit * 2 }}
-                                className={`flex shrink-0 flex-col rounded-md border-2 bg-[#FFFDF8] shadow-xs ${endRing}`}
-                              >
-                                <div className="flex-1 border-b border-[#CBD5E1]">
-                                  <PipFace value={tile.left} compact />
-                                </div>
-                                <div className="flex-1">
-                                  <PipFace value={tile.right} compact />
-                                </div>
-                              </div>
-                            ) : (
-                              <div
-                                key={`${tile.id}-${chainIdx}`}
-                                style={{ width: unit * 2, height: unit }}
-                                className={`flex shrink-0 flex-row rounded-md border-2 bg-[#FFFDF8] shadow-xs ${endRing}`}
-                              >
-                                <div className="flex-1 border-r border-[#CBD5E1]">
-                                  <PipFace value={firstVal} compact />
-                                </div>
-                                <div className="flex-1">
-                                  <PipFace value={secondVal} compact />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {row.rowIndex < rows.length - 1 ? (
+                      return (
+                        <div
+                          key={`${p.tile.id}-${p.chainIdx}`}
+                          style={{
+                            left: Math.round((p.x - minX) * unit),
+                            top: Math.round((p.y - minY) * unit),
+                            width: Math.round(p.w * unit),
+                            height: Math.round(p.h * unit),
+                          }}
+                          className={`absolute flex rounded-md border-2 bg-[#FFFDF8] shadow-xs ${
+                            p.isVertical ? 'flex-col' : 'flex-row'
+                          } ${endRing}`}
+                        >
                           <div
-                            aria-hidden="true"
-                            className={`flex px-2 text-[10px] font-black leading-none text-[#1E3A5F]/45 ${
-                              row.reversed ? 'justify-start' : 'justify-end'
+                            className={`flex-1 ${
+                              p.isVertical
+                                ? 'border-b border-[#CBD5E1]'
+                                : 'border-r border-[#CBD5E1]'
                             }`}
                           >
-                            {row.reversed ? '↲' : '↳'}
+                            <PipFace value={p.firstVal} compact />
                           </div>
-                        ) : null}
-                      </div>
-                    ))}
+                          <div className="flex-1">
+                            <PipFace value={p.secondVal} compact />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })()}
