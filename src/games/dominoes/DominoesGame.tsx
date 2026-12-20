@@ -500,7 +500,9 @@ export function DominoesGame(_props: GameComponentProps) {
                 </div>
               ) : (() => {
                 const isNarrow = trayWidth < 500;
-                const maxWidthUnits = isNarrow ? 10.5 : 15.5;
+                const availW = Math.max(200, trayWidth - 32);
+                const targetUnit = isNarrow ? 23 : 26;
+                const maxWidthUnits = Math.max(8, availW / targetUnit);
                 const DOUBLE_W = 0.9;
                 const DOUBLE_H = 1.7;
 
@@ -599,7 +601,6 @@ export function DominoesGame(_props: GameComponentProps) {
                 const totalUnitsW = Math.max(1, maxX - minX);
                 const totalUnitsH = Math.max(1, maxY - minY);
 
-                const availW = Math.max(220, trayWidth - 24);
                 const maxBoardH = isNarrow ? 220 : 280;
                 const unit = Math.max(
                   13,
