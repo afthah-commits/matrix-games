@@ -105,38 +105,55 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1E2433]/10 bg-[#FAF7F0]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-3 sm:px-6">
-        {/* Left: Minimal Brand Logo + Live Online Pill */}
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
+        {/* Left: Minimal Brand Logo + Live Online Pill + Compact Rank Pill */}
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {isInRoomRoute ? (
             <Link
               to="/"
               aria-label={ui.hub}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#1E2433]/12 bg-[#FFFDF8] text-[#1E2433] transition hover:bg-[#F3ECE0]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#1E2433]/12 bg-[#FFFDF8] text-[#1E2433] transition hover:bg-[#F3ECE0] sm:h-9 sm:w-9"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
           ) : null}
 
-          <Link to="/" className="group flex min-w-0 items-center gap-2.5">
+          <Link to="/" className="group flex min-w-0 items-center gap-2">
             <img
               src="/icon.svg"
               alt="Matrix Games"
               className="h-8 w-8 shrink-0 rounded-xl shadow-[0_2px_0_#1E2433] transition-transform group-hover:-rotate-3"
             />
-            <span className="truncate font-display text-base font-bold tracking-tight text-[#1E2433] sm:text-lg">
-              Matrix Games
+            <span className="truncate font-display text-sm font-bold tracking-tight text-[#1E2433] sm:text-lg">
+              <span className="sm:hidden">Matrix</span>
+              <span className="hidden sm:inline">Matrix Games</span>
             </span>
           </Link>
 
           <span
             data-testid="navbar-presence-badge"
             title="Online Players"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#2E6F40]/20 bg-[#E8F3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#2E6F40]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#2E6F40]/20 bg-[#E8F3EB] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#2E6F40]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[#2E6F40]" />
             <span>{onlineCount}</span>
           </span>
+
+          <button
+            type="button"
+            data-testid="open-leaderboard-btn"
+            onClick={() => {
+              sound.playPop();
+              setMenuOpen(false);
+              window.dispatchEvent(new CustomEvent('matrix:open-leaderboard'));
+            }}
+            aria-label="Open Rank & Leaderboard"
+            title="Rank & Matrix Coins"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E5A93B]/45 bg-[#FFF4CE] px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-[#9B6B0D] transition hover:bg-[#fde9aa] active:scale-95"
+          >
+            <Trophy className="h-3 w-3 shrink-0 text-[#D97706]" />
+            <span>{coins}</span>
+          </button>
         </div>
 
         {/* Right: Single Sleek Menu Button & Dropdown */}
@@ -185,27 +202,6 @@ export function Navbar() {
                     <Globe className="h-4 w-4 text-[#D95D39]" />
                     <span>{isMl ? 'പബ്ലിക് റൂമുകൾ' : 'Public Rooms'}</span>
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="open-leaderboard-btn"
-                  onClick={() => {
-                    sound.playPop();
-                    setMenuOpen(false);
-                    window.dispatchEvent(new CustomEvent('matrix:open-leaderboard'));
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-[#FAF7F0]"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Trophy className="h-4 w-4 text-[#D97706]" />
-                    <span>{isMl ? 'റാങ്ക് & നാണയങ്ങൾ' : 'Rank & Leaderboard'}</span>
-                  </span>
-                  {coins > 0 ? (
-                    <span className="rounded-full bg-[#FFF4CE] px-2 py-0.5 text-[10px] font-extrabold text-[#9B6B0D]">
-                      {coins}
-                    </span>
-                  ) : null}
                 </button>
 
                 <div className="my-1 border-t border-[#1E2433]/10" />
