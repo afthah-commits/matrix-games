@@ -261,6 +261,9 @@
         "device": {
           ".validate": "newData.isString() && newData.val().length <= 64"
         },
+        "currentSessionStart": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
         "$other": {
           ".validate": false
         }

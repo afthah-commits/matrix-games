@@ -54,6 +54,7 @@ export interface VisitorRecord {
   currentGame: string | null;
   gamesPlayed: Record<string, number>;
   device?: string;
+  currentSessionStart?: number | null;
 }
 
 export interface BugReportRecord {
@@ -209,6 +210,10 @@ function normalizeVisitorRecord(id: string, raw: unknown): VisitorRecord {
       typeof rec.device === 'string' && rec.device.trim()
         ? sanitizeInputLive(rec.device, 64).trim()
         : undefined,
+    currentSessionStart:
+      typeof rec.currentSessionStart === 'number' && rec.currentSessionStart > 0
+        ? Math.floor(rec.currentSessionStart)
+        : null,
   };
 }
 
@@ -281,6 +286,13 @@ function buildUpdatedVisitorPayload(
     (existing?.totalTimeSeconds || 0) + Math.max(0, Math.floor(options.deltaSeconds || 0))
   );
 
+  const nextIsOnline = options.isOnline ?? existing?.isOnline ?? true;
+  const nextSessionStart = !nextIsOnline
+    ? null
+    : existing?.isOnline && existing.currentSessionStart
+      ? existing.currentSessionStart
+      : options.now;
+
   const payload: Omit<VisitorRecord, 'id'> = {
     name: resolvedName,
     avatar: resolvedAvatar,
@@ -288,13 +300,37 @@ function buildUpdatedVisitorPayload(
     lastSeen: options.now,
     visitCount: nextVisits,
     totalTimeSeconds: nextTime,
-    isOnline: options.isOnline ?? existing?.isOnline ?? true,
+    isOnline: nextIsOnline,
     currentGame: nextCurrentGame,
     gamesPlayed,
     device: getCoarseDeviceSummary(),
+    currentSessionStart: nextSessionStart,
   };
 
   return payload;
+}
+
+function toFirebaseVisitorPayload(
+  payload: Omit<VisitorRecord, 'id'>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    name: payload.name,
+    avatar: payload.avatar,
+    firstSeen: payload.firstSeen,
+    lastSeen: payload.lastSeen,
+    visitCount: payload.visitCount,
+    totalTimeSeconds: payload.totalTimeSeconds,
+    isOnline: payload.isOnline,
+    gamesPlayed: payload.gamesPlayed,
+    device: payload.device,
+  };
+  if (payload.currentGame) {
+    out.currentGame = payload.currentGame;
+  }
+  if (typeof payload.currentSessionStart === 'number' && payload.currentSessionStart > 0) {
+    out.currentSessionStart = payload.currentSessionStart;
+  }
+  return out;
 }
 
 function notifyVisitorEngaged() {
@@ -337,21 +373,7 @@ export async function syncVisitorIdentity(
           if (!cleanName && !readSavedPlayerIdentity().name && next.name !== 'Player') {
             restored = { name: next.name, avatar: next.avatar };
           }
-          // Firebase RTDB rejects `null` values in objects if schema expects string
-          if (next.currentGame === null) {
-            return {
-              name: next.name,
-              avatar: next.avatar,
-              firstSeen: next.firstSeen,
-              lastSeen: next.lastSeen,
-              visitCount: next.visitCount,
-              totalTimeSeconds: next.totalTimeSeconds,
-              isOnline: next.isOnline,
-              gamesPlayed: next.gamesPlayed,
-              device: next.device,
-            };
-          }
-          return next;
+          return toFirebaseVisitorPayload(next);
         });
         if (restored) {
           persistSavedPlayerIdentity(
@@ -419,20 +441,7 @@ export async function trackVisitorGameActivity(
             currentGame: cleanGameId,
             incrementGameId: incrementPlayCount ? cleanGameId : null,
           });
-          if (next.currentGame === null) {
-            return {
-              name: next.name,
-              avatar: next.avatar,
-              firstSeen: next.firstSeen,
-              lastSeen: next.lastSeen,
-              visitCount: next.visitCount,
-              totalTimeSeconds: next.totalTimeSeconds,
-              isOnline: next.isOnline,
-              gamesPlayed: next.gamesPlayed,
-              device: next.device,
-            };
-          }
-          return next;
+          return toFirebaseVisitorPayload(next);
         });
         return;
       }
@@ -487,14 +496,17 @@ export function startVisitorEngagementTracking(): () => void {
     return Math.max(0, elapsedSec);
   };
 
-  const flushToStore = async (options?: { goingOffline?: boolean; isInitial?: boolean }) => {
+  const flushToStore = async (options?: {
+    goingOffline?: boolean;
+    isInitial?: boolean;
+  }): Promise<number | null> => {
     if (!sessionCommitted && !options?.isInitial) {
-      return;
+      return null;
     }
     const deltaSeconds = consumeVisibleSeconds();
     const shouldCountVisit = Boolean(options?.isInitial && shouldCountNewSession());
     if (!options?.isInitial && !options?.goingOffline && deltaSeconds <= 0) {
-      return;
+      return null;
     }
 
     const now = Date.now();
@@ -506,6 +518,7 @@ export function startVisitorEngagementTracking(): () => void {
           activeUid = user.uid;
           const visitorRef = ref(db, `visitors/${user.uid}`);
           let restored: { name: string; avatar: AvatarId } | null = null;
+          let sessionStartResult: number | null = null;
           await runTransaction(visitorRef, (curr) => {
             const next = buildUpdatedVisitorPayload(curr, {
               now,
@@ -514,23 +527,11 @@ export function startVisitorEngagementTracking(): () => void {
               isOnline: options?.goingOffline ? false : true,
               currentGame: options?.goingOffline ? null : undefined,
             });
+            sessionStartResult = next.currentSessionStart ?? null;
             if (!readSavedPlayerIdentity().name && next.name !== 'Player') {
               restored = { name: next.name, avatar: next.avatar };
             }
-            if (next.currentGame === null) {
-              return {
-                name: next.name,
-                avatar: next.avatar,
-                firstSeen: next.firstSeen,
-                lastSeen: next.lastSeen,
-                visitCount: next.visitCount,
-                totalTimeSeconds: next.totalTimeSeconds,
-                isOnline: next.isOnline,
-                gamesPlayed: next.gamesPlayed,
-                device: next.device,
-              };
-            }
-            return next;
+            return toFirebaseVisitorPayload(next);
           });
           if (restored) {
             persistSavedPlayerIdentity(
@@ -538,7 +539,7 @@ export function startVisitorEngagementTracking(): () => void {
               (restored as { name: string; avatar: AvatarId }).avatar
             );
           }
-          return;
+          return sessionStartResult;
         }
       } catch {
         // Fallback locally
@@ -547,15 +548,17 @@ export function startVisitorEngagementTracking(): () => void {
 
     const localId = getOrCreateLocalVisitorId();
     const map = readLocalVisitorsMap();
-    map[localId] = buildUpdatedVisitorPayload(map[localId], {
+    const nextLocal = buildUpdatedVisitorPayload(map[localId], {
       now,
       incrementVisit: shouldCountVisit,
       deltaSeconds,
       isOnline: options?.goingOffline ? false : true,
       currentGame: options?.goingOffline ? null : undefined,
     });
+    map[localId] = nextLocal;
     writeLocalJson(LOCAL_VISITORS_KEY, map);
     notifyCommunity('visitors');
+    return nextLocal.currentSessionStart ?? null;
   };
 
   const commitSession = async () => {
@@ -566,7 +569,7 @@ export function startVisitorEngagementTracking(): () => void {
       minStayTimer = null;
     }
 
-    await flushToStore({ isInitial: true });
+    const initialSessionStart = await flushToStore({ isInitial: true });
     if (!active) return;
 
     const db = getFirebaseDatabase();
@@ -574,6 +577,7 @@ export function startVisitorEngagementTracking(): () => void {
     const user = await ensureFirebaseAuth();
     if (!active || !user) return;
     activeUid = user.uid;
+    const sessionStartMs = initialSessionStart ?? Date.now();
 
     const connRef = ref(db, '.info/connected');
     const visitorRef = ref(db, `visitors/${user.uid}`);
@@ -587,10 +591,12 @@ export function startVisitorEngagementTracking(): () => void {
                 isOnline: false,
                 lastSeen: serverTimestamp(),
                 currentGame: null,
+                currentSessionStart: null,
               });
               await update(visitorRef, {
                 isOnline: true,
                 lastSeen: serverTimestamp(),
+                currentSessionStart: sessionStartMs,
               });
             } catch {
               // Ignore transient connection/disconnect registration errors
