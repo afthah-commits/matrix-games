@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowRight, Layers, MessageSquare, RotateCcw, SkipForward, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Layers, RotateCcw, SkipForward, Sparkles, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardThemeButton } from '../../components/room/BoardThemeButton';
 import { MiniChat } from '../../components/room/MiniChat';
@@ -70,13 +70,13 @@ const PIP_COLOR: Record<number, string> = {
 function PipFace({ value, compact = false }: { value: number; compact?: boolean }) {
   const dots = PIP_POSITIONS[value] || [];
   const color = PIP_COLOR[value] || '#1E3A5F';
-  const dotSize = compact ? 'h-1.5 w-1.5' : 'h-1.5 w-1.5 sm:h-2 sm:w-2';
+  const dotClass = compact ? 'h-[20%] w-[20%] min-h-[3px] min-w-[3px]' : 'h-1.5 w-1.5 sm:h-2 sm:w-2';
   return (
     <div className="relative h-full w-full">
       {dots.map(([x, y], i) => (
         <span
           key={i}
-          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${dotSize}`}
+          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${dotClass}`}
           style={{ left: `${x}%`, top: `${y}%`, backgroundColor: color }}
         />
       ))}
@@ -92,7 +92,8 @@ export function DominoesGame(_props: GameComponentProps) {
   const gameState = room?.gameState as DominoesGameState | null | undefined;
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
-  const chainScrollRef = useRef<HTMLDivElement | null>(null);
+  const [trayWidth, setTrayWidth] = useState<number>(360);
+  const chainTrayRef = useRef<HTMLDivElement | null>(null);
 
   const playerMap = useMemo(() => {
     const map: Record<string, Player> = {};
@@ -121,13 +122,18 @@ export function DominoesGame(_props: GameComponentProps) {
   const boneyard = gameState?.boneyard || [];
   const leftEnd = gameState?.leftEnd ?? null;
   const rightEnd = gameState?.rightEnd ?? null;
-  const chainLen = chain.length;
 
   useEffect(() => {
-    if (chainScrollRef.current && chainLen > 0) {
-      chainScrollRef.current.scrollLeft = chainScrollRef.current.scrollWidth;
-    }
-  }, [chainLen]);
+    const el = chainTrayRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      if (el.clientWidth > 0) setTrayWidth(el.clientWidth);
+    };
+    measure();
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (phase === 'podium') {
@@ -408,8 +414,8 @@ export function DominoesGame(_props: GameComponentProps) {
                 : 'border-[#E2DCD0] bg-white text-[#1E3A5F]'
             }`}
           >
-            <MessageSquare className="h-3.5 w-3.5" />
-            ചാറ്റ്
+            <Trophy className="h-3.5 w-3.5" />
+            സ്കോർ
           </button>
         </div>
       </div>
@@ -478,10 +484,10 @@ export function DominoesGame(_props: GameComponentProps) {
               </div>
             </div>
 
-            {/* Domino Chain Tray */}
+            {/* Domino Snake Multi-Row Wrap Tray (Zero Horizontal Scroll) */}
             <div
-              ref={chainScrollRef}
-              className={`flex min-h-[104px] w-full items-center gap-1.5 overflow-x-auto rounded-2xl border p-3 shadow-inner sm:min-h-[126px] sm:p-4 ${tableBgClass}`}
+              ref={chainTrayRef}
+              className={`flex min-h-[104px] w-full flex-col justify-center gap-1.5 overflow-hidden rounded-2xl border p-2.5 shadow-inner sm:min-h-[126px] sm:p-3.5 ${tableBgClass}`}
             >
               {chain.length === 0 ? (
                 <div className="mx-auto text-center">
@@ -492,35 +498,105 @@ export function DominoesGame(_props: GameComponentProps) {
                     ആദ്യ കരു ഇറക്കി കളി തുടങ്ങൂ.
                   </p>
                 </div>
-              ) : (
-                chain.map((tile, idx) =>
-                  tile.isDouble ? (
-                    <div
-                      key={`${tile.id}-${idx}`}
-                      className="flex h-16 w-8 shrink-0 flex-col rounded-lg border-2 border-[#1E3A5F]/45 bg-[#FFFDF8] shadow-sm sm:h-20 sm:w-10"
-                    >
-                      <div className="flex-1 border-b border-[#CBD5E1]">
-                        <PipFace value={tile.left} compact />
+              ) : (() => {
+                const isNarrow = trayWidth < 500;
+                const cols = isNarrow
+                  ? chain.length > 10
+                    ? 6
+                    : 5
+                  : chain.length > 16
+                    ? 9
+                    : 8;
+                const zoomFactor =
+                  chain.length <= 10 ? 1 : chain.length <= 18 ? 0.88 : 0.78;
+                const usableW = Math.max(220, trayWidth - 24);
+                const rawUnit = Math.floor(
+                  ((usableW - (cols - 1) * 4) / (cols * 2)) * zoomFactor
+                );
+                const unit = Math.max(15, Math.min(28, rawUnit));
+                const rows: Array<{
+                  rowIndex: number;
+                  reversed: boolean;
+                  items: Array<{ tile: (typeof chain)[number]; chainIdx: number }>;
+                }> = [];
+
+                for (let start = 0; start < chain.length; start += cols) {
+                  const rowIndex = Math.floor(start / cols);
+                  const reversed = rowIndex % 2 === 1;
+                  const slice = chain
+                    .slice(start, start + cols)
+                    .map((tile, offset) => ({ tile, chainIdx: start + offset }));
+                  rows.push({
+                    rowIndex,
+                    reversed,
+                    items: reversed ? [...slice].reverse() : slice,
+                  });
+                }
+
+                return (
+                  <div className="flex w-full flex-col gap-1.5">
+                    {rows.map((row) => (
+                      <div key={row.rowIndex} className="flex flex-col gap-1">
+                        <div
+                          className={`flex w-full items-center gap-1 ${
+                            row.reversed ? 'justify-end' : 'justify-start'
+                          }`}
+                        >
+                          {row.items.map(({ tile, chainIdx }) => {
+                            const isLeftOpen = chainIdx === 0;
+                            const isRightOpen = chainIdx === chain.length - 1;
+                            const endRing = isLeftOpen
+                              ? 'ring-2 ring-[#1E3A5F]/65 border-[#1E3A5F]'
+                              : isRightOpen
+                                ? 'ring-2 ring-[#2E6F40]/65 border-[#2E6F40]'
+                                : 'border-[#1E3A5F]/45';
+                            const firstVal = row.reversed ? tile.right : tile.left;
+                            const secondVal = row.reversed ? tile.left : tile.right;
+
+                            return tile.isDouble ? (
+                              <div
+                                key={`${tile.id}-${chainIdx}`}
+                                style={{ width: unit, height: unit * 2 }}
+                                className={`flex shrink-0 flex-col rounded-md border-2 bg-[#FFFDF8] shadow-xs ${endRing}`}
+                              >
+                                <div className="flex-1 border-b border-[#CBD5E1]">
+                                  <PipFace value={tile.left} compact />
+                                </div>
+                                <div className="flex-1">
+                                  <PipFace value={tile.right} compact />
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                key={`${tile.id}-${chainIdx}`}
+                                style={{ width: unit * 2, height: unit }}
+                                className={`flex shrink-0 flex-row rounded-md border-2 bg-[#FFFDF8] shadow-xs ${endRing}`}
+                              >
+                                <div className="flex-1 border-r border-[#CBD5E1]">
+                                  <PipFace value={firstVal} compact />
+                                </div>
+                                <div className="flex-1">
+                                  <PipFace value={secondVal} compact />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {row.rowIndex < rows.length - 1 ? (
+                          <div
+                            aria-hidden="true"
+                            className={`flex px-2 text-[10px] font-black leading-none text-[#1E3A5F]/45 ${
+                              row.reversed ? 'justify-start' : 'justify-end'
+                            }`}
+                          >
+                            {row.reversed ? '↲' : '↳'}
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="flex-1">
-                        <PipFace value={tile.right} compact />
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      key={`${tile.id}-${idx}`}
-                      className="flex h-8 w-16 shrink-0 flex-row rounded-lg border-2 border-[#1E3A5F]/45 bg-[#FFFDF8] shadow-sm sm:h-10 sm:w-20"
-                    >
-                      <div className="flex-1 border-r border-[#CBD5E1]">
-                        <PipFace value={tile.left} compact />
-                      </div>
-                      <div className="flex-1">
-                        <PipFace value={tile.right} compact />
-                      </div>
-                    </div>
-                  )
-                )
-              )}
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             <p className="truncate text-center text-[11px] font-semibold text-[#64748B]">

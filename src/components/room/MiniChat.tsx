@@ -5,13 +5,6 @@ import { useSound } from '../../context/SoundContext';
 import { getAvatarMeta } from '../../utils/avatars';
 import { MAX_CHAT_MESSAGE_LENGTH, sanitizeInputLive } from '../../utils/sanitize';
 
-const QUICK_BLUFFS = [
-  'Njan alla!',
-  'I am innocent 😇',
-  'Check their face!',
-  'Kallan is sweating 😅',
-];
-
 export function MiniChat({ compact = false }: { compact?: boolean }) {
   const { room, sendChatMessage, profile } = useRoom();
   const { sound } = useSound();
@@ -21,10 +14,16 @@ export function MiniChat({ compact = false }: { compact?: boolean }) {
   const messages = room?.chat || [];
 
   useEffect(() => {
+    if (compact) return;
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages.length]);
+  }, [compact, messages.length]);
+
+  // Inside active games (`compact`), chat is unified into ReactionBar's compact drawer.
+  if (compact) {
+    return null;
+  }
 
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
@@ -35,30 +34,24 @@ export function MiniChat({ compact = false }: { compact?: boolean }) {
     await sendChatMessage(toSend);
   };
 
-  const handleQuickBluff = async (bluff: string) => {
-    sound.playPop();
-    await sendChatMessage(bluff);
-  };
-
   return (
     <div className="flex flex-col rounded-2xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-3.5 shadow-xs">
       <div className="mb-2 flex items-center justify-between border-b border-dashed border-[#1E2433]/15 pb-2">
         <div className="flex items-center gap-1.5">
           <MessageCircle className="h-4 w-4 text-[#1D4E89]" />
           <h4 className="font-display text-sm font-bold text-[#1E2433]">
-            Table Chatter &amp; Bluffs
+            Table Chat
           </h4>
         </div>
-        <span className="font-hand text-sm font-bold text-[#D95D39]">Kallam Parayalle!</span>
+        <span className="text-[11px] font-semibold text-[#1E2433]/50">
+          {messages.length}
+        </span>
       </div>
 
-      <div
-        ref={listRef}
-        className={`space-y-2 overflow-y-auto pr-1 ${compact ? 'h-36' : 'h-48'}`}
-      >
+      <div ref={listRef} className="h-44 space-y-2 overflow-y-auto pr-1">
         {messages.length === 0 ? (
           <p className="py-6 text-center text-xs text-[#1E2433]/50">
-            No chatter yet. Drop a clue or bluff!
+            No messages yet. Say hello to the table!
           </p>
         ) : (
           messages.map((msg) => {
@@ -106,27 +99,13 @@ export function MiniChat({ compact = false }: { compact?: boolean }) {
         )}
       </div>
 
-      {/* Quick bluff pills */}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {QUICK_BLUFFS.map((bluff) => (
-          <button
-            key={bluff}
-            type="button"
-            onClick={() => handleQuickBluff(bluff)}
-            className="rounded-full border border-[#1D4E89]/20 bg-[#E7F0FA]/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4E89] transition hover:bg-[#E7F0FA]"
-          >
-            {bluff}
-          </button>
-        ))}
-      </div>
-
       <form onSubmit={handleSend} className="mt-2.5 flex gap-2">
         <input
           type="text"
           value={text}
           onChange={(e) => setText(sanitizeInputLive(e.target.value, MAX_CHAT_MESSAGE_LENGTH))}
           maxLength={MAX_CHAT_MESSAGE_LENGTH}
-          placeholder="Say something suspicious..."
+          placeholder="Write a message..."
           className="flex-1 rounded-xl border border-[#1E2433]/20 bg-white px-3 py-2 text-xs font-medium text-[#1E2433] outline-none focus:border-[#1D4E89]"
         />
         <button
