@@ -1119,7 +1119,7 @@ const RAW_GAMES_REGISTRY: RawGameDefinition[] = [
 /**
  * Pinned homepage order — these games always appear first, in this exact order.
  */
-const HOME_TOP_ORDER = ['kallanum-policeum', 'pambum-koniyum', 'bingo', 'sos-notebook'];
+const HOME_TOP_ORDER = ['kallanum-policeum', 'pambum-koniyum', 'bingo', 'sos-notebook', 'dominoes'];
 
 function byHomeTopOrder(a: RawGameDefinition, b: RawGameDefinition): number {
   const ai = HOME_TOP_ORDER.indexOf(a.id);
