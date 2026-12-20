@@ -1,10 +1,11 @@
 import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
-import { Crown, Home, RotateCcw } from 'lucide-react';
+import { Crown } from 'lucide-react';
 import { useEffect } from 'react';
+import { AvatarBadge } from '../../../components/common/AvatarBadge';
+import { PostMatchRetentionBar } from '../../../components/room/PostMatchRetentionBar';
 import { useSound } from '../../../context/SoundContext';
 import type { Player } from '../../../types/room';
-import { AvatarBadge } from '../../../components/common/AvatarBadge';
 
 interface FinalPodiumProps {
   playersList: Player[];
@@ -124,33 +125,11 @@ export function FinalPodium({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          {isHost ? (
-            <>
-              <button
-                type="button"
-                data-testid="instant-rematch-btn"
-                onClick={onPlayAgain}
-                className="btn-tactile inline-flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#2E6F40] px-6 py-3 font-display text-sm font-bold text-white hover:bg-[#255b34]"
-              >
-                <RotateCcw className="h-4 w-4" />
-                വീണ്ടും കളിക്കാം 🔁 (Play Again)
-              </button>
-              <button
-                type="button"
-                onClick={onBackToLobby}
-                className="btn-tactile inline-flex items-center gap-2 rounded-2xl border-2 border-[#1E2433] bg-[#FAF7F0] px-5 py-3 font-display text-sm font-bold text-[#1E2433] hover:bg-[#EFE8DA]"
-              >
-                <Home className="h-4 w-4" />
-                Back to Room Lobby
-              </button>
-            </>
-          ) : (
-            <p className="text-xs font-bold text-[#1D4E89]">
-              Host can start a rematch or return everyone to the lobby.
-            </p>
-          )}
-        </div>
+        <PostMatchRetentionBar
+          onPlayAgain={onPlayAgain}
+          onBackToLobby={onBackToLobby}
+          includePlayAgain={isHost}
+        />
       </motion.div>
     </div>
   );

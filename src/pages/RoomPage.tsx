@@ -5,6 +5,7 @@ import { AvatarBadge } from '../components/common/AvatarBadge';
 import { GameRulesModal } from '../components/hub/GameRulesModal';
 import { GameErrorBoundary } from '../components/room/GameErrorBoundary';
 import { GameStatusBanner } from '../components/room/GameStatusBanner';
+import { PostMatchRetentionBar } from '../components/room/PostMatchRetentionBar';
 import { RoomLobby } from '../components/room/RoomLobby';
 import { GAMES_REGISTRY, getGameById } from '../config/gamesRegistry';
 import { useRoom } from '../context/RoomContext';
@@ -22,6 +23,42 @@ import {
   sanitizeInputLive,
   sanitizePlayerName,
 } from '../utils/sanitize';
+
+const FINAL_PODIUM_GAMES = new Set([
+  'anjamkallu',
+  'ashtapadam',
+  'bingo',
+  'bumper-arena',
+  'dominoes',
+  'flappy-race',
+  'fruit-slice',
+  'hangman-rescue',
+  'ink-blob-io',
+  'kallan-aaru',
+  'kallanum-policeum',
+  'kattakali',
+  'lane-runner',
+  'memory-flip',
+  'name-place-animal-thing',
+  'oru-card',
+  'pambum-koniyum',
+  'pattern-echo',
+  'quick-math',
+  'quiz-clash',
+  'rps-royale',
+  'slide-puzzle',
+  'snake-battle',
+  'sos-notebook',
+  'tambola',
+  'thayam-sprint',
+  'tile-2048-duel',
+  'tower-stacker',
+  'varayum-oohavum',
+  'whack-mole',
+  'word-chain',
+  'word-search-race',
+  'wordle-duel',
+]);
 
 export function RoomPage() {
   const { roomCode: rawParam } = useParams<{ roomCode: string }>();
@@ -409,6 +446,15 @@ export function RoomPage() {
           }}
         >
           <GameComponent roomCode={room.code} />
+          {!FINAL_PODIUM_GAMES.has(room.gameId) &&
+          (gsPhase === 'podium' ||
+            gsPhase === 'finished' ||
+            gsPhase === 'match-win' ||
+            gsPhase === 'match-summary') ? (
+            <div className="mt-4 rounded-3xl border-2 border-[#1E2433]/15 bg-[#FFFDF8] p-4 shadow-xs">
+              <PostMatchRetentionBar includePlayAgain={false} />
+            </div>
+          ) : null}
         </GameErrorBoundary>
       ) : (
         <RoomLobby />

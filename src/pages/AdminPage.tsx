@@ -67,6 +67,10 @@ function verifyPasscode(input: string, expected: string): boolean {
   return diff === 0;
 }
 
+function isLegacyVisitor(v: VisitorRecord): boolean {
+  return (v.totalTimeSeconds || 0) === 0 && Object.keys(v.gamesPlayed || {}).length === 0;
+}
+
 function formatPlayDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
   if (safe >= 3600) {
@@ -502,9 +506,13 @@ export function AdminPage() {
                         <span className="rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#1E2433]">
                           {v.visitCount} visit{v.visitCount === 1 ? '' : 's'}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 text-[#2E6F40]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-xl border border-[#1E2433]/10 bg-white px-2.5 py-1 ${
+                            isLegacyVisitor(v) ? 'text-[#1E2433]/50' : 'text-[#2E6F40]'
+                          }`}
+                        >
                           <Clock className="h-3 w-3" />
-                          {formatPlayDuration(v.totalTimeSeconds)}
+                          {isLegacyVisitor(v) ? 'Legacy' : formatPlayDuration(v.totalTimeSeconds)}
                         </span>
                         <span className="text-[#1D4E89]">
                           Last: {new Date(v.lastSeen).toLocaleString()}
@@ -577,7 +585,9 @@ export function AdminPage() {
                         Total Time Played
                       </p>
                       <p className="mt-0.5 font-display text-base font-bold text-[#2E6F40]">
-                        {formatDetailedDuration(selectedVisitor.totalTimeSeconds)}
+                        {isLegacyVisitor(selectedVisitor)
+                          ? 'Legacy (—)'
+                          : formatDetailedDuration(selectedVisitor.totalTimeSeconds)}
                       </p>
                     </div>
                     <div className="rounded-2xl border border-[#1E2433]/10 bg-[#FAF7F0] p-3">
