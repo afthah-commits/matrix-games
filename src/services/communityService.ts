@@ -11,6 +11,7 @@ import {
   update,
 } from 'firebase/database';
 import type { AvatarId } from '../types/room';
+import { isPreviewEnvironment } from '../utils/env';
 import { MAX_BUG_NOTE_LENGTH, sanitizeInputLive, sanitizePlayerName } from '../utils/sanitize';
 import { ensureFirebaseAuth, getFirebaseDatabase } from './firebaseConfig';
 
@@ -102,6 +103,10 @@ function isAdminRouteActive(): boolean {
     typeof window !== 'undefined' &&
     window.location.pathname.toLowerCase().startsWith('/admin')
   );
+}
+
+function shouldSkipVisitorWrites(): boolean {
+  return isAdminRouteActive() || isPreviewEnvironment();
 }
 
 function getCoarseDeviceSummary(): string {
@@ -306,7 +311,7 @@ export async function syncVisitorIdentity(
   name?: string,
   avatar?: AvatarId
 ): Promise<void> {
-  if (isAdminRouteActive()) return;
+  if (shouldSkipVisitorWrites()) return;
   const cleanName = name ? sanitizePlayerName(name, 'Player') : undefined;
   const now = Date.now();
   const countVisitIfNew = Boolean(cleanName) && shouldCountNewSession();
@@ -385,7 +390,7 @@ export async function trackVisitorGameActivity(
   gameId: string | null,
   incrementPlayCount = false
 ): Promise<void> {
-  if (isAdminRouteActive()) return;
+  if (shouldSkipVisitorWrites()) return;
   const cleanGameId = gameId ? sanitizeInputLive(gameId, 50).trim() || null : null;
   if (!cleanGameId && !incrementPlayCount) {
     // Do not write a brand-new visitor record on idle hub navigation before engagement gate
@@ -457,7 +462,11 @@ export async function trackVisitorGameActivity(
  * - Increments `totalTimeSeconds` strictly while `document.visibilityState === 'visible'`
  */
 export function startVisitorEngagementTracking(): () => void {
-  if (typeof window === 'undefined' || typeof document === 'undefined' || isAdminRouteActive()) {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    shouldSkipVisitorWrites()
+  ) {
     return () => {};
   }
 
@@ -905,7 +914,7 @@ export function countActiveOnlineVisitors(
 }
 
 export function startPresenceTracking(sessionId: string): () => void {
-  if (isAdminRouteActive()) {
+  if (shouldSkipVisitorWrites()) {
     return () => {};
   }
   const db = getFirebaseDatabase();

@@ -16,6 +16,7 @@ import {
   startPresenceTracking,
   startVisitorEngagementTracking,
 } from './services/communityService';
+import { isPreviewEnvironment } from './utils/env';
 
 function ScrollToTopOnRoute() {
   const { pathname } = useLocation();
@@ -28,11 +29,12 @@ function ScrollToTopOnRoute() {
 function AppContent() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.toLowerCase().startsWith('/admin');
+  const skipVisitorTracking = isAdminRoute || isPreviewEnvironment();
   const [bugOpen, setBugOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (skipVisitorTracking) return;
     const sessionId =
       sessionStorage.getItem('matrix_presence_sid') ||
       `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -47,7 +49,7 @@ function AppContent() {
       stopPresence();
       stopVisitorTracking();
     };
-  }, [isAdminRoute]);
+  }, [skipVisitorTracking]);
 
   useEffect(() => {
     const onBug = () => setBugOpen(true);

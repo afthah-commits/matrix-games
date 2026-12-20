@@ -24,6 +24,7 @@ import type {
 } from '../types/room';
 import { AVATAR_OPTIONS } from '../utils/avatars';
 import { pickRandomBotCharacters } from '../utils/botNames';
+import { isPreviewEnvironment } from '../utils/env';
 import {
   generateLocalRoomCode,
   generateRoomCode,
@@ -112,8 +113,8 @@ function loadSavedProfile(): PlayerProfile {
   }
   return {
     id: createUid(),
-    name: '',
-    avatar: 'mundu',
+    name: isPreviewEnvironment() ? 'Preview Admin' : '',
+    avatar: isPreviewEnvironment() ? 'chaya' : 'mundu',
   };
 }
 

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useRoom } from '../../context/RoomContext';
 import { useSound } from '../../context/SoundContext';
 import type { AvatarId } from '../../types/room';
+import { isPreviewEnvironment } from '../../utils/env';
 import {
   MAX_PLAYER_NAME_LENGTH,
   sanitizeInputLive,
@@ -20,6 +21,7 @@ export function WelcomeModal() {
     location.pathname.startsWith('/room/') || location.pathname.startsWith('/admin');
 
   const [open, setOpen] = useState<boolean>(() => {
+    if (isPreviewEnvironment()) return false;
     try {
       return !localStorage.getItem(WELCOME_NAME_KEY)?.trim() && !profile.name.trim();
     } catch {
@@ -44,7 +46,7 @@ export function WelcomeModal() {
     return () => window.removeEventListener('matrix:profile-restored', onRestored);
   }, []);
 
-  if (!open || isSpecialRoute || profile.name.trim()) return null;
+  if (!open || isSpecialRoute || isPreviewEnvironment() || profile.name.trim()) return null;
 
   const trimmedValid = sanitizePlayerName(name, '');
 
